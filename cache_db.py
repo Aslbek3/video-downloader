@@ -69,3 +69,28 @@ def mark_random_seen(url: str) -> None:
 def clear_random_seen() -> None:
     _shared_conn.execute("DELETE FROM random_seen")
     _shared_conn.commit()
+
+
+# Admin boshqaruv paneli — bitta xabar qayta tahrirlanadi, restartdan keyin ham
+# o'sha xabarga qaytish uchun uning message_id'si shu yerda saqlanadi.
+_conn.execute(
+    """
+    CREATE TABLE IF NOT EXISTS panel_state (
+        admin_id INTEGER PRIMARY KEY,
+        msg_id INTEGER NOT NULL
+    )
+    """
+)
+_conn.commit()
+
+
+def get_panel_msg_id(admin_id: int) -> Optional[int]:
+    row = _conn.execute("SELECT msg_id FROM panel_state WHERE admin_id = ?", (admin_id,)).fetchone()
+    return row[0] if row else None
+
+
+def set_panel_msg_id(admin_id: int, msg_id: int) -> None:
+    _conn.execute(
+        "INSERT OR REPLACE INTO panel_state (admin_id, msg_id) VALUES (?, ?)", (admin_id, msg_id)
+    )
+    _conn.commit()

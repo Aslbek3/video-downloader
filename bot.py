@@ -78,6 +78,21 @@ def _add_admin_id(user_id: int) -> None:
         _persist_allowed_users()
 
 
+def _do_addadmin(user_id: int) -> tuple[bool, str]:
+    """`/addadmin` va panel '➕ Qo'shish' tugmasi uchun umumiy mantiq."""
+    _add_admin_id(user_id)
+    return True, f"✅ {user_id} admin qo'shildi."
+
+
+def _do_removeadmin(user_id: int) -> tuple[bool, str]:
+    """Panel '👥 Adminlar' ekranidagi [❌] tugmasi uchun — avval mavjud bo'lmagan buyruq."""
+    if user_id in config.ALLOWED_USER_IDS:
+        config.ALLOWED_USER_IDS.remove(user_id)
+        _persist_allowed_users()
+        return True, f"✅ {user_id} o'chirildi."
+    return False, f"❌ {user_id} ro'yxatda topilmadi."
+
+
 def _persist_channel_id(channel_id: str) -> None:
     """STORAGE_CHANNEL_ID va RANDOM_POST_CHAT_ID'ni .env'ga yozib, joriy ishlayotgan
     jarayonning config qiymatlarini ham yangilaydi (restart shart emas)."""
@@ -105,6 +120,10 @@ def _persist_channel_id(channel_id: str) -> None:
 async def cmd_start(message: Message) -> None:
     if not check_auth(message.from_user.id):
         return
+    if message.from_user.id == config.ADMIN_ID:
+        import panel
+        await panel.open_panel(message.bot, message.chat.id, message.from_user.id)
+        return
     await message.answer(
         "🎬 Video-downloader botga xush kelibsiz!\n\n"
         "YouTube, Instagram, TikTok, Twitter/X, Facebook, Pinterest, Twitch clip va "
@@ -122,10 +141,19 @@ async def cmd_help(message: Message) -> None:
         "🎲 /random — saytdan tasodifiy video yuklab beradi.\n"
         "🔗 /setchannel <kanal_id> — kanalni ulash (faqat admin).\n"
         "🔌 /unsetchannel — kanalni uzish (faqat admin).\n"
+        "🎛 /admin — tugmali boshqaruv paneli (faqat admin).\n"
         "⏳ Katta videolar bir necha daqiqa vaqt olishi mumkin, navbatda kutish ham bo'lishi mumkin.\n"
         f"📦 Maksimal fayl hajmi: {config.MAX_FILE_SIZE_MB}MB.\n"
         "🔴 Live-efirlar hozircha qo'llab-quvvatlanmaydi — faqat tugagach yuklab bo'ladi."
     )
+
+
+@router.message(Command("admin"))
+async def cmd_admin(message: Message) -> None:
+    if message.from_user.id != config.ADMIN_ID:
+        return
+    import panel
+    await panel.open_panel(message.bot, message.chat.id, message.from_user.id)
 
 
 @router.message(Command("addadmin"))
@@ -136,11 +164,41 @@ async def cmd_addadmin(message: Message) -> None:
     if len(parts) != 2 or not parts[1].isdigit():
         await message.answer("Foydalanish: /addadmin <user_id>")
         return
-    _add_admin_id(int(parts[1]))
-    await message.answer(f"✅ {parts[1]} admin qo'shildi.")
+    _, text = _do_addadmin(int(parts[1]))
+    await message.answer(text)
 
 
 # --- kanalni ulash/uzish ---------------------------------------------------------------
+
+async def _do_setchannel(bot: Bot, channel_id: str) -> tuple[bool, str]:
+    """`/setchannel` va panel '🔗 Ulash' oqimi uchun umumiy mantiq."""
+    try:
+        int(channel_id)
+    except ValueError:
+        return False, "❌ Kanal ID raqam bo'lishi kerak (masalan -1001234567890)."
+    try:
+        chat = await bot.get_chat(channel_id)
+        member = await bot.get_chat_member(channel_id, bot.id)
+        if member.status not in ("administrator", "creator"):
+            return False, "❌ Bot shu kanalda admin emas. Avval botni admin qilib qo'shing."
+    except Exception as e:
+        return False, f"❌ Botga bu kanal ko'rinmayapti: {e}\nAvval botni kanalga admin qilib qo'shing."
+    _persist_channel_id(channel_id)
+    return True, (
+        f"✅ Kanal ulandi: {chat.title} ({channel_id})\n"
+        "Endi kesh va /random avtoposti shu kanalga yuboriladi."
+    )
+
+
+def _do_unsetchannel() -> tuple[bool, str]:
+    """`/unsetchannel` va panel '🔌 Uzish' tugmasi uchun umumiy mantiq."""
+    _persist_channel_id("")
+    return True, (
+        "✅ Kanal uzildi.\n"
+        "Kesh o'chirilgan holatda ishlaydi (video to'g'ridan-to'g'ri foydalanuvchiga yuklanadi), "
+        "/random avtoposti esa admin shaxsiy chatiga ketadi."
+    )
+
 
 @router.message(Command("setchannel"))
 async def cmd_setchannel(message: Message) -> None:
@@ -154,38 +212,16 @@ async def cmd_setchannel(message: Message) -> None:
             "Avval botni shu kanalga ADMIN qilib qo'shing, keyin buyruqni yuboring."
         )
         return
-    channel_id = parts[1].strip()
-    try:
-        int(channel_id)
-    except ValueError:
-        await message.answer("❌ Kanal ID raqam bo'lishi kerak (masalan -1001234567890).")
-        return
-    try:
-        chat = await message.bot.get_chat(channel_id)
-        member = await message.bot.get_chat_member(channel_id, message.bot.id)
-        if member.status not in ("administrator", "creator"):
-            await message.answer("❌ Bot shu kanalda admin emas. Avval botni admin qilib qo'shing.")
-            return
-    except Exception as e:
-        await message.answer(f"❌ Botga bu kanal ko'rinmayapti: {e}\nAvval botni kanalga admin qilib qo'shing.")
-        return
-    _persist_channel_id(channel_id)
-    await message.answer(
-        f"✅ Kanal ulandi: {chat.title} ({channel_id})\n"
-        "Endi kesh va /random avtoposti shu kanalga yuboriladi."
-    )
+    _, text = await _do_setchannel(message.bot, parts[1].strip())
+    await message.answer(text)
 
 
 @router.message(Command("unsetchannel"))
 async def cmd_unsetchannel(message: Message) -> None:
     if message.from_user.id != config.ADMIN_ID:
         return
-    _persist_channel_id("")
-    await message.answer(
-        "✅ Kanal uzildi.\n"
-        "Kesh o'chirilgan holatda ishlaydi (video to'g'ridan-to'g'ri foydalanuvchiga yuklanadi), "
-        "/random avtoposti esa admin shaxsiy chatiga ketadi."
-    )
+    _, text = _do_unsetchannel()
+    await message.answer(text)
 
 
 # --- tasodifiy video (saytning ro'yxat sahifalaridan) -----------------------------------
@@ -419,6 +455,10 @@ async def handle_hashtag(message: Message) -> None:
 async def handle_text(message: Message) -> None:
     if not check_auth(message.from_user.id):
         return
+    import panel
+    if message.from_user.id in panel._pending_action:
+        if await panel.handle_pending_text(message):
+            return
     text = (message.text or "").strip()
     match = URL_RE.search(text)
     if not match:
@@ -909,6 +949,11 @@ def build_bot() -> Bot:
         session = AiohttpSession(api=api_server, timeout=180)
         return Bot(token=config.BOT_TOKEN, session=session)
     return Bot(token=config.BOT_TOKEN)
+
+
+import panel  # fayl oxirida — panel.py o'zi "import bot" qiladi (aylanma import,
+# funksiya ichida ishlatiladigan nomlar bot.py to'liq yuklangandan keyin kerak bo'ladi)
+router.include_router(panel.router)
 
 
 async def main() -> None:
