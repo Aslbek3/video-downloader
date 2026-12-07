@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import shutil
 import subprocess
 import time
 import uuid
@@ -13,6 +14,10 @@ from yt_dlp.networking.impersonate import ImpersonateTarget
 import config
 
 logger = logging.getLogger(__name__)
+
+ARIA2C_AVAILABLE = shutil.which("aria2c") is not None
+if not ARIA2C_AVAILABLE:
+    logger.warning("aria2c topilmadi — ko'p-ulanishli yuklash o'chirilgan, bitta ulanishga qaytiladi")
 
 ProgressCallback = Callable[[int], Awaitable[None]]
 
@@ -180,6 +185,15 @@ async def download(
         "postprocessor_args": {"Merger": ["-movflags", "+faststart"]},
         "progress_hooks": [_progress_hook],
     }
+    if ARIA2C_AVAILABLE:
+        # Ko'p saytlar (masalan NoodleMagazine) yuklab olish tezligini BITTA TCP
+        # ulanishga cheklaydi (2026-12-07 tasdiqlandi: -x1 ~370KB/s, -x16 ~8.6MB/s,
+        # fayl bayt-baytiga bir xil — demak IP-darajasida emas, ulanish-darajasida).
+        # aria2c orqali 16 parallel ulanish bilan shu cheklovni chetlab o'tamiz.
+        opts["external_downloader"] = "aria2c"
+        opts["external_downloader_args"] = {
+            "aria2c": ["-x", "16", "-s", "16", "-k", "1M", "--min-split-size=1M"]
+        }
 
     def _download() -> tuple[str, dict]:
         with yt_dlp.YoutubeDL(opts) as ydl:

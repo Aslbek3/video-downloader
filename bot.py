@@ -78,6 +78,27 @@ def _add_admin_id(user_id: int) -> None:
         _persist_allowed_users()
 
 
+def _persist_channel_id(channel_id: str) -> None:
+    """STORAGE_CHANNEL_ID va RANDOM_POST_CHAT_ID'ni .env'ga yozib, joriy ishlayotgan
+    jarayonning config qiymatlarini ham yangilaydi (restart shart emas)."""
+    if os.path.exists(config.ENV_PATH):
+        with open(config.ENV_PATH, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+        for key in ("STORAGE_CHANNEL_ID", "RANDOM_POST_CHAT_ID"):
+            found = False
+            for i, line in enumerate(lines):
+                if line.startswith(f"{key}="):
+                    lines[i] = f"{key}={channel_id}\n"
+                    found = True
+                    break
+            if not found:
+                lines.append(f"{key}={channel_id}\n")
+        with open(config.ENV_PATH, "w", encoding="utf-8") as f:
+            f.writelines(lines)
+    config.STORAGE_CHANNEL_ID = channel_id
+    config.RANDOM_POST_CHAT_ID = int(channel_id) if channel_id else config.ADMIN_ID
+
+
 # --- /start, /help -------------------------------------------------------------------
 
 @router.message(CommandStart())
@@ -99,6 +120,8 @@ async def cmd_help(message: Message) -> None:
     await message.answer(
         "📎 Havolani yuboring — sifat tanlash tugmalari chiqadi (360p / 720p / 480p).\n"
         "🎲 /random — saytdan tasodifiy video yuklab beradi.\n"
+        "🔗 /setchannel <kanal_id> — kanalni ulash (faqat admin).\n"
+        "🔌 /unsetchannel — kanalni uzish (faqat admin).\n"
         "⏳ Katta videolar bir necha daqiqa vaqt olishi mumkin, navbatda kutish ham bo'lishi mumkin.\n"
         f"📦 Maksimal fayl hajmi: {config.MAX_FILE_SIZE_MB}MB.\n"
         "🔴 Live-efirlar hozircha qo'llab-quvvatlanmaydi — faqat tugagach yuklab bo'ladi."
@@ -115,6 +138,54 @@ async def cmd_addadmin(message: Message) -> None:
         return
     _add_admin_id(int(parts[1]))
     await message.answer(f"✅ {parts[1]} admin qo'shildi.")
+
+
+# --- kanalni ulash/uzish ---------------------------------------------------------------
+
+@router.message(Command("setchannel"))
+async def cmd_setchannel(message: Message) -> None:
+    if message.from_user.id != config.ADMIN_ID:
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer(
+            "Foydalanish: /setchannel <kanal_id>\n"
+            "Masalan: /setchannel -1001234567890\n\n"
+            "Avval botni shu kanalga ADMIN qilib qo'shing, keyin buyruqni yuboring."
+        )
+        return
+    channel_id = parts[1].strip()
+    try:
+        int(channel_id)
+    except ValueError:
+        await message.answer("❌ Kanal ID raqam bo'lishi kerak (masalan -1001234567890).")
+        return
+    try:
+        chat = await message.bot.get_chat(channel_id)
+        member = await message.bot.get_chat_member(channel_id, message.bot.id)
+        if member.status not in ("administrator", "creator"):
+            await message.answer("❌ Bot shu kanalda admin emas. Avval botni admin qilib qo'shing.")
+            return
+    except Exception as e:
+        await message.answer(f"❌ Botga bu kanal ko'rinmayapti: {e}\nAvval botni kanalga admin qilib qo'shing.")
+        return
+    _persist_channel_id(channel_id)
+    await message.answer(
+        f"✅ Kanal ulandi: {chat.title} ({channel_id})\n"
+        "Endi kesh va /random avtoposti shu kanalga yuboriladi."
+    )
+
+
+@router.message(Command("unsetchannel"))
+async def cmd_unsetchannel(message: Message) -> None:
+    if message.from_user.id != config.ADMIN_ID:
+        return
+    _persist_channel_id("")
+    await message.answer(
+        "✅ Kanal uzildi.\n"
+        "Kesh o'chirilgan holatda ishlaydi (video to'g'ridan-to'g'ri foydalanuvchiga yuklanadi), "
+        "/random avtoposti esa admin shaxsiy chatiga ketadi."
+    )
 
 
 # --- tasodifiy video (saytning ro'yxat sahifalaridan) -----------------------------------
