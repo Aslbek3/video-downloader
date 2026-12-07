@@ -1,0 +1,8 @@
+.env
+cookies.txt
+*.sqlite3
+*.session
+logs/
+venv/
+__pycache__/
+*.pyc
