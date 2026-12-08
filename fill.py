@@ -40,7 +40,13 @@ logger = logging.getLogger(__name__)
 router = Router()
 
 FILL_DB_PATH = os.path.join(config.BASE_DIR, "fill_state.sqlite3")
-FILL_QUALITY = "480p"
+# Birinchi 720p'da sinaladi; "format topilmadi" kabi yiqilsa (yoki boshqa sabab bilan)
+# 480p'ga tushiladi. Ikkisi ham yiqilsa — chaqiruvchi tomon keyingi nomzodga o'tadi.
+FILL_QUALITIES = ("720p", "480p")
+# Yuklangan fayl shundan katta chiqsa (lekin MAX_FILE_SIZE_MB'dan kichik bo'lishi
+# mumkin) — kanalga tezroq/yengilroq tushishi uchun bir marta pastroq sifatga
+# tushib qayta yuklanadi.
+FILL_SIZE_FALLBACK_MB = 700
 DISK_PAUSE_BYTES = 3 * 1024 ** 3
 MAX_CONSECUTIVE_ERRORS = 5
 RAD_WINDOW_SIZE = 20
@@ -209,6 +215,24 @@ async def _record_rad_outcome(bot: Bot, stop_event: asyncio.Event, is_rad: bool)
         pass
 
 
+# --- yuklab olish (sifat zanjiri bo'yicha, FILL_QUALITIES tartibida) -------------------
+
+async def _download_with_fallback(url: str) -> tuple["downloader.DownloadResult", str]:
+    """`FILL_QUALITIES` tartibida sinaydi — birinchisi (720p) yiqilsa (format
+    topilmadi va h.k.) keyingisiga (480p) tushadi. Hammasi yiqilsa, oxirgi xatoni
+    qayta tashlaydi (chaqiruvchi uni DownloadError sifatida ushlab, keyingi
+    nomzodga o'tadi)."""
+    last_exc: Optional[downloader.DownloadError] = None
+    for quality_name in FILL_QUALITIES:
+        try:
+            result = await downloader.download(url, quality_name)
+            return result, quality_name
+        except downloader.DownloadError as e:
+            last_exc = e
+            continue
+    raise last_exc
+
+
 # --- Telegram'ga joylash (flood-control uchun qayta urinish) --------------------------
 
 async def _send_with_retry(bot: Bot, channel_id: int, video_path: str, caption: str) -> None:
@@ -236,6 +260,7 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
     url: Optional[str] = None
     video_path: Optional[str] = None
     thumb_path: Optional[str] = None
+    used_quality = FILL_QUALITIES[0]
     try:
         # _pick_candidate() ham shu try ichida — bot_module importi/tanlash jarayonida
         # kutilmagan xato chiqsa ham worker butunlay o'lib qolmasin (quyidagi umumiy
@@ -246,13 +271,32 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
             return
 
         url, info = candidate
-        result = await downloader.download(url, FILL_QUALITY)
+        result, used_quality = await _download_with_fallback(url)
         video_path = result.path
         thumb_path = result.thumbnail
 
         size_mb = os.path.getsize(video_path) / (1024 * 1024)
+        if size_mb > FILL_SIZE_FALLBACK_MB:
+            next_idx = FILL_QUALITIES.index(used_quality) + 1
+            if next_idx < len(FILL_QUALITIES):
+                lower_quality = FILL_QUALITIES[next_idx]
+                try:
+                    retry_result = await downloader.download(url, lower_quality)
+                except downloader.DownloadError:
+                    retry_result = None
+                if retry_result is not None:
+                    if os.path.exists(video_path):
+                        os.remove(video_path)
+                    if thumb_path and os.path.exists(thumb_path):
+                        os.remove(thumb_path)
+                    result = retry_result
+                    video_path = result.path
+                    thumb_path = result.thumbnail
+                    used_quality = lower_quality
+                    size_mb = os.path.getsize(video_path) / (1024 * 1024)
+
         if size_mb > config.MAX_FILE_SIZE_MB:
-            log_attempt(config.ADMIN_ID, url, FILL_QUALITY, f"rad etildi: {size_mb:.0f}MB > limit")
+            log_attempt(config.ADMIN_ID, url, used_quality, f"rad etildi: {size_mb:.0f}MB > limit")
             await _record_rad_outcome(bot, stop_event, True)
             return
 
@@ -260,7 +304,7 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
             None, quality.check, video_path, result.duration
         )
         if not ok:
-            log_attempt(config.ADMIN_ID, url, FILL_QUALITY, f"rad etildi: {reason}")
+            log_attempt(config.ADMIN_ID, url, used_quality, f"rad etildi: {reason}")
             await _record_rad_outcome(bot, stop_event, True)
             return
 
@@ -280,18 +324,18 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
                 disabled = set(state["disabled_channels"])
                 disabled.add(channel_id)
                 _set_state(disabled_channels=sorted(disabled))
-            log_attempt(config.ADMIN_ID, url, FILL_QUALITY, f"kanalga post xato ({channel_id}): {e}")
+            log_attempt(config.ADMIN_ID, url, used_quality, f"kanalga post xato ({channel_id}): {e}")
             await _bump_error(stop_event, str(e))
             return
 
         async with _state_lock:
             state = _get_state()
             _set_state(posted=state["posted"] + 1, consecutive_errors=0)
-        log_attempt(config.ADMIN_ID, url, FILL_QUALITY, "to'ldirish: joylandi")
+        log_attempt(config.ADMIN_ID, url, used_quality, "to'ldirish: joylandi")
         await _record_rad_outcome(bot, stop_event, False)
 
     except downloader.DownloadError as e:
-        log_attempt(config.ADMIN_ID, url or "-", FILL_QUALITY, f"xatolik: {e}")
+        log_attempt(config.ADMIN_ID, url or "-", used_quality, f"xatolik: {e}")
         await _bump_error(stop_event, str(e))
     except Exception:
         logger.exception("fill: kutilmagan xatolik")
@@ -333,7 +377,7 @@ async def _run_test(bot: Bot) -> None:
         video_path: Optional[str] = None
         thumb_path: Optional[str] = None
         try:
-            result = await downloader.download(url, FILL_QUALITY)
+            result, used_quality = await _download_with_fallback(url)
             video_path = result.path
             thumb_path = result.thumbnail
             is_ok, reason = await asyncio.get_running_loop().run_in_executor(
@@ -341,13 +385,13 @@ async def _run_test(bot: Bot) -> None:
             )
             if is_ok:
                 ok += 1
-                log_attempt(config.ADMIN_ID, url, FILL_QUALITY, "sinov: OK")
+                log_attempt(config.ADMIN_ID, url, used_quality, "sinov: OK")
             else:
                 rej += 1
-                log_attempt(config.ADMIN_ID, url, FILL_QUALITY, f"sinov: rad ({reason})")
+                log_attempt(config.ADMIN_ID, url, used_quality, f"sinov: rad ({reason})")
         except downloader.DownloadError as e:
             err += 1
-            log_attempt(config.ADMIN_ID, url, FILL_QUALITY, f"sinov: xatolik ({e})")
+            log_attempt(config.ADMIN_ID, url, FILL_QUALITIES[0], f"sinov: xatolik ({e})")
         finally:
             if video_path and os.path.exists(video_path):
                 os.remove(video_path)
