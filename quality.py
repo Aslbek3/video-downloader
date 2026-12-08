@@ -16,7 +16,12 @@ FRAME_TIMEOUT = 60
 MIN_WIDTH = 640
 MAX_DURATION_DIFF = 3
 MAX_DECODE_ERROR_LINES = 5
-MAX_FREEZE_SEC = 2.0
+# 2026-12-08: 2.0 edi — amalda ko'p videoning boshida qisqa sarlavha-kadri (2-5s
+# statik rasm) yoki oxirida tabiiy to'xtash bo'ladi, bular "buzilgan" emas.
+# MAX_FREEZE_SEC oshirildi + FREEZE_EDGE_GRACE_SEC bilan boshi/oxiri e'tiborga
+# olinmaydi (pastga, _check_freeze'ga qarang).
+MAX_FREEZE_SEC = 4.0
+FREEZE_EDGE_GRACE_SEC = 15.0
 MAX_BLUR_RATIO = 2.2
 
 _NICE = ["nice", "-n", "10", "ionice", "-c3"]
@@ -40,7 +45,12 @@ def _check_decode_errors(path: str) -> Optional[str]:
     return None
 
 
-def _check_freeze(path: str) -> Optional[str]:
+def _check_freeze(path: str, duration: float) -> Optional[str]:
+    """Videoning O'RTASIDA (boshi/oxiridan FREEZE_EDGE_GRACE_SEC'dan uzoqroqda)
+    sodir bo'lgan, MAX_FREEZE_SEC'dan uzunroq freeze bo'lsa "qotib qolgan" deb
+    rad etadi. Boshi/oxiridagi freeze (sarlavha-kadri, tabiiy tugash) — chekka
+    deb hisoblanib, e'tiborga olinmaydi (deyarli har qanday videoda uchraydi,
+    buzilish belgisi emas)."""
     cmd = _NICE + [
         "ffmpeg", "-v", "info", "-i", path,
         "-vf", "freezedetect=n=0.003:d=2", "-f", "null", "-",
@@ -49,13 +59,25 @@ def _check_freeze(path: str) -> Optional[str]:
     stderr = proc.stderr
     if "freeze_start" not in stderr:
         return None
+
+    starts = [float(m) for m in re.findall(r"freeze_start:\s*([\d.]+)", stderr)]
     durations = [float(m) for m in re.findall(r"freeze_duration:\s*([\d.]+)", stderr)]
-    if not durations:
-        # freeze boshlangan, lekin fayl tugaguncha tugamagan (freeze_duration yozilmagan) —
-        # ehtiyot bo'lib qotib qolgan deb hisoblaymiz
-        return "qotib qolgan"
-    if max(durations) > MAX_FREEZE_SEC:
-        return "qotib qolgan"
+
+    for i, start in enumerate(starts):
+        near_edge = start < FREEZE_EDGE_GRACE_SEC or (
+            duration > 0 and start > duration - FREEZE_EDGE_GRACE_SEC
+        )
+        if near_edge:
+            continue
+        if i < len(durations):
+            if durations[i] > MAX_FREEZE_SEC:
+                return "qotib qolgan"
+        else:
+            # freeze_duration yozilmagan (fayl freeze davomida tugagan), lekin
+            # bu chekkada EMAS — demak video o'rtasida to'xtab qolgan va qayta
+            # harakatlanmagan, bu haqiqatan nuqsonli.
+            return "qotib qolgan"
+
     return None
 
 
@@ -124,7 +146,7 @@ def check(path: str, expected_duration: Optional[float] = None) -> Tuple[bool, s
         return False, reason
 
     try:
-        reason = _check_freeze(path)
+        reason = _check_freeze(path, duration)
     except subprocess.TimeoutExpired:
         return False, "freeze-tekshiruv timeout"
     if reason:
