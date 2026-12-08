@@ -112,9 +112,16 @@ async def extract_info(url: str) -> dict:
             return ydl.extract_info(url, download=False)
 
     try:
-        return await loop.run_in_executor(None, _extract)
+        info = await loop.run_in_executor(None, _extract)
     except yt_dlp.utils.DownloadError as e:
         raise DownloadError(_classify_error(e)) from e
+    if info is None:
+        # yt-dlp xato tashlamasdan None qaytarishi mumkin bo'lgan holatlar bor —
+        # chaqiruvchilar (bot.py, fill.py) is_live(info) kabi joylarda info.get(...)
+        # chaqiradi, None bo'lsa AttributeError bilan yiqilib, foydalanuvchiga
+        # javobsiz qolardi (2026-12-08, pm2 loglarida tasdiqlandi).
+        raise DownloadError("Video haqida ma'lumot olib bo'lmadi.")
+    return info
 
 
 def is_live(info: dict) -> bool:

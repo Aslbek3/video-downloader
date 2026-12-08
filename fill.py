@@ -21,7 +21,7 @@ from contextlib import closing
 from typing import Optional
 
 from aiogram import Bot, Dispatcher, F, Router
-from aiogram.exceptions import TelegramRetryAfter
+from aiogram.exceptions import TelegramBadRequest, TelegramRetryAfter
 from aiogram.types import (
     CallbackQuery,
     FSInputFile,
@@ -497,6 +497,11 @@ async def _render_and_edit(cb: CallbackQuery) -> None:
     text, markup = _render_screen()
     try:
         await cb.message.edit_text(text, reply_markup=markup, parse_mode="HTML")
+    except TelegramBadRequest as e:
+        # "message is not modified" — ekran mazmuni o'zgarmagan bo'lsa Telegram
+        # shunday javob beradi, bu xato emas, loglanmasligi kerak.
+        if "message is not modified" not in str(e):
+            logger.exception("fill ekranini tahrirlashda xato")
     except Exception:
         logger.exception("fill ekranini tahrirlashda xato")
 

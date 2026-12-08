@@ -19,6 +19,7 @@ import uuid
 from urllib.parse import urlparse
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
@@ -277,6 +278,11 @@ async def _refresh_panel(bot: Bot, admin_id: int, screen: str) -> None:
 async def _edit(callback: CallbackQuery, text: str, markup: InlineKeyboardMarkup) -> None:
     try:
         await callback.message.edit_text(text, reply_markup=markup, parse_mode="HTML")
+    except TelegramBadRequest as e:
+        # "message is not modified" — admin bir xil ekranni qayta ochganda/bosganda
+        # Telegram shunday javob beradi, bu xato emas, loglanmasligi kerak.
+        if "message is not modified" not in str(e):
+            logger.exception("panel ekranini tahrirlashda xato")
     except Exception:
         logger.exception("panel ekranini tahrirlashda xato")
 
