@@ -387,6 +387,15 @@ Admin panelda `▶️ To'ldirish` tugmasi (`fill.py`) — tasodifiy manbadan (bo
 `_pick_random_candidate` qayta ishlatiladi) video yuklab, `quality.check()` darvozasidan
 o'tganini `FILL_CHANNEL_IDS` kanallariga round-robin tarzda joylaydi.
 
+- **Sifat zanjiri:** `FILL_QUALITIES = ("720p", "480p")` — avval 720p sinaladi, yiqilsa
+  (format topilmadi va h.k.) 480p'ga tushiladi (`_download_with_fallback`); ikkisi ham
+  yiqilsa keyingi nomzodga o'tiladi. Yuklangan fayl `FILL_SIZE_FALLBACK_MB` (700MB)dan
+  katta chiqsa — bir marta pastroq sifatga tushib qayta yuklanadi (eski katta fayl
+  o'chiriladi), shundan keyin ham `MAX_FILE_SIZE_MB`dan oshsa rad etiladi.
+- **Rad-foiz monitoring:** oxirgi `RAD_WINDOW_SIZE` (20) urinishdan `RAD_WINDOW_THRESHOLD`
+  (14)+ si sifat/hajm bo'yicha rad etilsa (tizim xatosi EMAS) — to'ldirish to'xtaydi,
+  adminga "rad foizi yuqori" xabari ketadi. Bu ketma-ket-xato hisoblagichidan ALOHIDA
+  (kanalga post xatosi/nomzod topilmasligi faqat ketma-ket-xatoga ta'sir qiladi).
 - **Ekran:** nishon (50/100/250/500/✏️ Boshqa), ▶️ Boshlash / ⏹ To'xtatish, 🧪 Sinov
   (3 ta yuklaydi, hech qayerga qo'ymaydi, faqat logga yozadi), 🔄 Hisobni noldan.
 - **Holat** `fill_state.sqlite3`da saqlanadi (nishon, qo'yilgan son, ketma-ket xato,

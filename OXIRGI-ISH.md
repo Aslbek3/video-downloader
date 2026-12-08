@@ -1,3 +1,33 @@
+## 2026-12-08 — fill.py: 720p->480p sifat zanjiri, 700MB fallback
+
+- **Nima:**
+  - `FILL_QUALITY` (bitta qiymat, "480p") -> `FILL_QUALITIES = ("720p", "480p")`.
+    Yangi `_download_with_fallback(url)`: 720p'ni sinaydi, `downloader.DownloadError`
+    bilan yiqilsa (masalan "format topilmadi") 480p'ga tushadi; ikkisi ham yiqilsa
+    oxirgi xatoni qayta ko'taradi (`_process_one`dagi tashqi `except DownloadError`
+    uni ushlab, worker keyingi nomzodga o'tadi).
+  - `_process_one`: yuklangan fayl `FILL_SIZE_FALLBACK_MB` (700MB)dan katta chiqsa,
+    zanjirdagi KEYINGI (pastroq) sifatga BIR MARTA qayta yuklanadi — eski katta fayl
+    o'chiriladi, caption/log yangi (kichikroq) sifatga mos yangilanadi. Agar pastroq
+    sifat ham bo'lmasa (allaqachon ro'yxatning oxiri) yoki qayta yuklash ham yiqilsa,
+    dastlabki fayl bilan davom etiladi.
+  - `_run_test` (Sinov) ham shu yangi yordamchidan foydalanadi (720p->480p zanjiri);
+    700MB fallback FAQAT haqiqiy postlash oqimida (sinov hech narsa postlamaydi,
+    hajm ahamiyatsiz).
+- **Nega:** Foydalanuvchi so'rovi — bitta qattiq sifatga tayanish o'rniga, format
+  topilmasa muqobil sifatga tushish, va haddan tashqari katta (lekin hali limitdan
+  kichik) fayllarni kanalga yengilroq holda joylash.
+- **Qanday tekshirildi:** `_download_with_fallback`ni soxta `downloader.download` bilan
+  sinadim — (a) 720p yiqilib 480p muvaffaqiyatli bo'lgan holat, (b) ikkisi ham yiqilgan
+  holat (to'g'ri xato ko'tarildi). To'liq `_process_one`ni soxta 800MB (720p) va 100MB
+  (480p) fayllar bilan sinadim — 700MB'dan oshgani uchun avtomatik 480p'ga tushdi, eski
+  800MB fayl o'chirildi, to'g'ri (480p) fayl "jo'natildi", caption `#480p` bilan chiqdi,
+  `posted` hisobi 1ga oshdi, vaqtinchalik fayllar `finally`da tozalandi. `pm2 restart` —
+  `online`, xato yo'q.
+- **Diqqat (keyingi safar):** 700MB fallback FAQAT BIR MARTA ishlaydi (zanjirda
+  keyingi sifat bo'lmasa yoki u ham yiqilsa — mavjud fayl bilan davom etiladi, cheksiz
+  pastlab ketilmaydi).
+
 ## 2026-12-08 — fill.py mustahkamlandi (worker xavfsizligi, rad-foiz monitoring), sifat chegaralari sozlandi
 
 - **Nima:**
