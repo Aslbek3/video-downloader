@@ -51,8 +51,11 @@ URL_RE = re.compile(r"https?://\S+")
 QUALITY_LABELS = {"720p": "720p", "480p": "480p", "360p": "360p"}
 
 # Juda qisqa videolar (masalan reklama/trailer parchalari) sifatsiz chiqishi ko'p
-# kuzatilgan — _pick_random_candidate shulardan qochadi (8 daqiqadan qisqa bo'lmasin).
-MIN_DURATION_SEC = 480
+# kuzatilgan — _pick_random_candidate shulardan qochadi. DIQQAT (2026-12-08): dastlab
+# 480 (8 daqiqa) edi, lekin manbadagi videolarning ~83%i shundan qisqa ekani aniqlandi —
+# /random tez-tez "mos video topilmadi" bilan yiqilib qoldi. 120ga (2 daqiqa) tushirildi —
+# faqat haqiqiy juda qisqa (teaser/reklama) klip rad etiladi.
+MIN_DURATION_SEC = 120
 
 # short id -> url (bitta so'rov davomida yashaydi, callback_data 64-bayt limiti uchun)
 _url_registry: dict[str, str] = {}
