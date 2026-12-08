@@ -17,7 +17,7 @@ MIN_WIDTH = 640
 MAX_DURATION_DIFF = 3
 MAX_DECODE_ERROR_LINES = 5
 MAX_FREEZE_SEC = 2.0
-MAX_BLUR_RATIO = 1.8
+MAX_BLUR_RATIO = 2.2
 
 _NICE = ["nice", "-n", "10", "ionice", "-c3"]
 
@@ -87,7 +87,7 @@ def _check_blur(path: str, duration: float) -> Optional[str]:
     start, mid, end = sizes
     # hajm pasayishi = detal yo'qolishi = xiralashish (teskari nisbat, blurdetect'ning
     # "qiymat oshishi = xiralashish" semantikasiga mos natija beradi)
-    if start / min(mid, end) > MAX_BLUR_RATIO:
+    if start / mid > MAX_BLUR_RATIO:
         return "xiralashgan"
     return None
 

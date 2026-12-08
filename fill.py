@@ -16,6 +16,7 @@ import logging
 import os
 import shutil
 import sqlite3
+from collections import deque
 from contextlib import closing
 from typing import Optional
 
@@ -42,6 +43,8 @@ FILL_DB_PATH = os.path.join(config.BASE_DIR, "fill_state.sqlite3")
 FILL_QUALITY = "480p"
 DISK_PAUSE_BYTES = 3 * 1024 ** 3
 MAX_CONSECUTIVE_ERRORS = 5
+RAD_WINDOW_SIZE = 20
+RAD_WINDOW_THRESHOLD = 14
 
 # user_id -> "nishon so'ralmoqda" (faqat ADMIN_ID uchun, "✏️ Boshqa..." bosilgandan keyin).
 _pending: dict[int, bool] = {}
@@ -52,6 +55,11 @@ _state_lock = asyncio.Lock()
 _run_task: Optional[asyncio.Task] = None
 _stop_event: Optional[asyncio.Event] = None
 _claimed = 0  # joriy ishlab chiqilayotgan (hali posted'ga qo'shilmagan) nishon uchun band qilingan o'rinlar
+
+# oxirgi RAD_WINDOW_SIZE urinishning natijasi (True = rad etildi) — rad foizi
+# birdan ko'tarilib ketsa (masalan manba vaqtincha sifatsiz video bera boshlasa)
+# nishonga yetguncha behuda urinib o'tirmasdan to'xtash uchun.
+_rad_window: deque = deque(maxlen=RAD_WINDOW_SIZE)
 
 
 def _action_lock(name: str) -> asyncio.Lock:
@@ -175,6 +183,32 @@ async def _bump_error(stop_event: asyncio.Event, reason: str) -> None:
         stop_event.set()
 
 
+async def _record_rad_outcome(bot: Bot, stop_event: asyncio.Event, is_rad: bool) -> None:
+    """Oxirgi RAD_WINDOW_SIZE urinishning necha foizi sifat/hajm bo'yicha rad etilganini
+    kuzatadi — tizim xatosi emas, manbaning o'zi sifatsiz bo'lib qolgan holatni ushlaydi."""
+    trigger = False
+    async with _state_lock:
+        _rad_window.append(is_rad)
+        if len(_rad_window) >= RAD_WINDOW_SIZE and sum(_rad_window) >= RAD_WINDOW_THRESHOLD:
+            trigger = True
+            _rad_window.clear()
+    if not trigger:
+        return
+    stop_event.set()
+    logger.warning(
+        "fill: rad foizi yuqori (oxirgi %s urinishdan %s+ rad), to'xtatildi",
+        RAD_WINDOW_SIZE, RAD_WINDOW_THRESHOLD,
+    )
+    try:
+        await bot.send_message(
+            config.ADMIN_ID,
+            f"⚠️ Rad foizi yuqori (oxirgi {RAD_WINDOW_SIZE} urinishdan "
+            f"{RAD_WINDOW_THRESHOLD}+ rad etildi), to'ldirish to'xtatildi.",
+        )
+    except Exception:
+        pass
+
+
 # --- Telegram'ga joylash (flood-control uchun qayta urinish) --------------------------
 
 async def _send_with_retry(bot: Bot, channel_id: int, video_path: str, caption: str) -> None:
@@ -199,15 +233,19 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
     if stop_event.is_set():
         return
 
-    candidate = await _pick_candidate()
-    if not candidate:
-        await _bump_error(stop_event, "nomzod topilmadi")
-        return
-
-    url, info = candidate
+    url: Optional[str] = None
     video_path: Optional[str] = None
     thumb_path: Optional[str] = None
     try:
+        # _pick_candidate() ham shu try ichida — bot_module importi/tanlash jarayonida
+        # kutilmagan xato chiqsa ham worker butunlay o'lib qolmasin (quyidagi umumiy
+        # `except Exception` ushlab, keyingi urinishga o'tadi).
+        candidate = await _pick_candidate()
+        if not candidate:
+            await _bump_error(stop_event, "nomzod topilmadi")
+            return
+
+        url, info = candidate
         result = await downloader.download(url, FILL_QUALITY)
         video_path = result.path
         thumb_path = result.thumbnail
@@ -215,6 +253,7 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
         size_mb = os.path.getsize(video_path) / (1024 * 1024)
         if size_mb > config.MAX_FILE_SIZE_MB:
             log_attempt(config.ADMIN_ID, url, FILL_QUALITY, f"rad etildi: {size_mb:.0f}MB > limit")
+            await _record_rad_outcome(bot, stop_event, True)
             return
 
         ok, reason = await asyncio.get_running_loop().run_in_executor(
@@ -222,6 +261,7 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
         )
         if not ok:
             log_attempt(config.ADMIN_ID, url, FILL_QUALITY, f"rad etildi: {reason}")
+            await _record_rad_outcome(bot, stop_event, True)
             return
 
         channel_id = await _next_channel()
@@ -248,9 +288,10 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
             state = _get_state()
             _set_state(posted=state["posted"] + 1, consecutive_errors=0)
         log_attempt(config.ADMIN_ID, url, FILL_QUALITY, "to'ldirish: joylandi")
+        await _record_rad_outcome(bot, stop_event, False)
 
     except downloader.DownloadError as e:
-        log_attempt(config.ADMIN_ID, url, FILL_QUALITY, f"xatolik: {e}")
+        log_attempt(config.ADMIN_ID, url or "-", FILL_QUALITY, f"xatolik: {e}")
         await _bump_error(stop_event, str(e))
     except Exception:
         logger.exception("fill: kutilmagan xatolik")
@@ -331,6 +372,7 @@ async def _run(bot: Bot, dry: bool = False) -> None:
         return
 
     _claimed = 0
+    _rad_window.clear()
     try:
         await asyncio.gather(_worker(bot, stop_event), _worker(bot, stop_event))
     finally:

@@ -50,6 +50,10 @@ URL_RE = re.compile(r"https?://\S+")
 
 QUALITY_LABELS = {"720p": "720p", "480p": "480p", "360p": "360p"}
 
+# Juda qisqa videolar (masalan reklama/trailer parchalari) sifatsiz chiqishi ko'p
+# kuzatilgan — _pick_random_candidate shulardan qochadi (8 daqiqadan qisqa bo'lmasin).
+MIN_DURATION_SEC = 480
+
 # short id -> url (bitta so'rov davomida yashaydi, callback_data 64-bayt limiti uchun)
 _url_registry: dict[str, str] = {}
 
@@ -289,6 +293,9 @@ async def _pick_random_candidate() -> tuple[str, dict] | None:
             continue
         duration = info.get("duration")
         if duration and duration > config.MAX_DURATION_SEC:
+            cache_db.mark_random_seen(url)
+            continue
+        if duration and duration < MIN_DURATION_SEC:
             cache_db.mark_random_seen(url)
             continue
         if _is_excluded_content(url, info):
