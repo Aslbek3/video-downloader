@@ -19,6 +19,9 @@ video-downloader/
 ├── keyboards.py           ← sifat tanlash inline tugmalari (360p/720p/480p)
 ├── logger_setup.py         ← umumiy logging + logs/downloads.log (har urinish: vaqt, link, natija)
 ├── config.py                 ← .env o'qish
+├── panel.py                   ← admin tugmali boshqaruv paneli (kanal/adminlar/statistika/loglar/sifat-tekshiruv)
+├── quality.py                  ← mustaqil video-sifat tekshiruvi (ffprobe/ffmpeg: blur/freeze/audio/davomiylik)
+├── fill.py                      ← "to'ldirish": kanal(lar)ni tasodifiy videolar bilan avtomatik to'ldirish (2026-12-08)
 ├── requirements.txt
 ├── .env / .env.example
 ├── cookies.txt (runtime, gitignore'da) ← brauzerdan eksport qilingan login sessiyasi
@@ -348,14 +351,63 @@ faqat `pm2 logs`ga (`logger.exception`) yoziladi.
   bilan umumiy `telegram-api-server` konteyneri.
 - `MAX_FILE_SIZE_MB` — standart 2000 (2GB, local API server chegarasi).
 - `MAX_CONCURRENT_DOWNLOADS` — standart 2 (serverni CPU/tarmoqda portlatib yubormaslik uchun).
+- `FILL_CHANNEL_IDS` — "to'ldirish" (`adm:fill`) funksiyasi uchun maqsad kanal(lar), vergul
+  bilan ajratilgan (masalan `-1001111111111,-1002222222222`). **Hali bo'sh** — to'ldirishni
+  ishlatishdan oldin bu yerga kanal ID(lar)ini yozib, `pm2 restart media-video-dl --update-env`
+  qilish kerak, aks holda "▶️ Boshlash" tugmasi "sozlanmagan" deb rad etadi.
 
 ## PM2
 
 - **Nom:** `media-video-dl` (nomenklatura: `media-XXX` = kontent bot)
-- **Ishga tushirish:** `pm2 start bot.py --name media-video-dl --interpreter venv/bin/python --cwd /root/vps/projects/telegram/video-downloader`
-- **Qayta ishga tushirish:** `pm2 restart media-video-dl`
-- **Loglar:** `pm2 logs media-video-dl --lines 50`
+- **Joylashuvi:** `/srv/media/video-downloader` (2026-10-29 migratsiyadan keyin; eski
+  `/root/vps/projects/telegram/video-downloader` endi faqat arxiv/rollback uchun turadi).
+- **Daemon:** `media` oilasining o'z pm2'si — `PM2_HOME=/srv/media/.pm2`.
+- **Ishga tushirish:** `PM2_HOME=/srv/media/.pm2 pm2 start bot.py --name media-video-dl --interpreter venv/bin/python --cwd /srv/media/video-downloader`
+- **Qayta ishga tushirish:** `PM2_HOME=/srv/media/.pm2 pm2 restart media-video-dl`
+- **Loglar:** `PM2_HOME=/srv/media/.pm2 pm2 logs media-video-dl --lines 50`
 - **Yuklab olish tarixi:** `tail -f logs/downloads.log`
+
+## Git / GitHub
+
+- **Remote:** `https://github.com/Aslbek3/video-downloader`, branch `main`.
+- `/srv/media/video-downloader` — to'liq ishlaydigan git papkasi (2026-12-08'da qayta
+  tiklandi — migratsiya paytida `.git` ko'chmagan, lekin tarix GitHub'da saqlanib qolgan edi).
+- **Push uchun token faqat `root`da** (`/root/.git-credentials`, `credential.helper=store`,
+  GitHub useri `Aslbek3`) — `media` userida GitHub kalit/tokeni YO'Q. Shuning uchun
+  commit/push ishlarini har doim **root sifatida**, to'g'ridan-to'g'ri
+  `/srv/media/video-downloader` ichida bajarish kerak (`sudo -u media` shart emas,
+  root fayllarga baribir kira oladi).
+- `.gitignore` allaqachon `.env`, `cookies.txt`, `*.sqlite3`, `logs/`, `venv/`,
+  `__pycache__/`ni chiqarib tashlaydi — bu fayllar HECH QACHON commit qilinmasligi kerak
+  (ichida token/parol/sessiya bor).
+
+## "To'ldirish" (fill) funksiyasi (2026-12-08)
+
+Admin panelda `▶️ To'ldirish` tugmasi (`fill.py`) — tasodifiy manbadan (bot.py'dagi
+`_pick_random_candidate` qayta ishlatiladi) video yuklab, `quality.check()` darvozasidan
+o'tganini `FILL_CHANNEL_IDS` kanallariga round-robin tarzda joylaydi.
+
+- **Ekran:** nishon (50/100/250/500/✏️ Boshqa), ▶️ Boshlash / ⏹ To'xtatish, 🧪 Sinov
+  (3 ta yuklaydi, hech qayerga qo'ymaydi, faqat logga yozadi), 🔄 Hisobni noldan.
+- **Holat** `fill_state.sqlite3`da saqlanadi (nishon, qo'yilgan son, ketma-ket xato,
+  kanal round-robin indeksi, o'chirilgan kanallar) — restartdan keyin hisob YO'QOLMAYDI,
+  lekin avtomatik DAVOM ham ETMAYDI (admin qayta "▶️ Boshlash" bosishi kerak).
+  Bitta kanal xato bersa (topilmadi/bot admin emas) avtomatik o'chiriladi, qolganlariga
+  davom etiladi; hammasi o'chsa to'xtab, adminga xabar beradi.
+  Ketma-ket 5 xatodan keyin ham avtomatik to'xtaydi.
+- Postlarda rasm/thumbnail YO'Q — faqat video, caption = sarlavha (150 belgi) + `#<height>p`.
+- `fill.router` `bot.py`'da (`fill.setup(dp)`) BARCHA boshqa routerlardan OLDIN ulanadi —
+  aks holda `panel.py`dagi `F.data.startswith("adm:")` umumiy handleri `adm:fill`ni
+  yutib yuboradi (panel.py o'zi o'zgartirilmagan, faqat bosh menyuga tugma qo'shilgan).
+- **Muhim ishlatilgan tuzatish:** `bot.py` `pm2`da `python bot.py` deb (ya'ni `__main__`
+  nomi ostida) ishga tushadi. `panel.py` va `fill.py` ichida aylanma importdan qochish
+  uchun funksiya ichida `import bot as bot_module` qilinadi — bu nom `__main__`dan farqli
+  bo'lgani uchun Python `bot.py`ni BUTUNLAY QAYTA bajarib, "Router is already attached"
+  bilan yiqilardi (shu sabab `🎲 Random`/`🔌 Kanal`/`👥 Adminlar` tugmalari ham jim-jim
+  ishlamagan). Tuzatish — `bot.py`ning boshida:
+  `sys.modules.setdefault("bot", sys.modules[__name__])`.
+  Agar kelajakda yana bir fayl shunga o'xshash "o'zini `import X as Y` qiladigan va
+  skript sifatida ishga tushadigan" bo'lsa, xuddi shu tuzoqni eslang.
 
 ## Holat eslatmasi — "Ikkinchi bot" bo'limi haqida (2026-08-16)
 

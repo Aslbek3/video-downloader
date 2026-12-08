@@ -1,3 +1,26 @@
+## 2026-12-08 — Git tarixi tiklandi, o'zgarishlar GitHub'ga push qilindi
+
+- **Nima:** `/srv/media/video-downloader`da `.git` yo'q edi (2026-10-29 migratsiyasida
+  ko'chmagan), lekin loyihaning asl tarixi `github.com/Aslbek3/video-downloader`
+  (`main` branch) da saqlanib qolgan ekan — oxirgi commit aynan shu ishdan oldingi
+  holat ("panel.py qo'shildi, fill-loop qo'shilmadi") edi. Vaqtinchalik klon orqali
+  farqlar tekshirildi (faqat men o'zgartirgan 7 fayl: `fill.py`, `bot.py`, `panel.py`,
+  `config.py`, `.env.example`, `CLAUDE.md`, `OXIRGI-ISH.md` — boshqa hech narsa
+  siljimagan), commit qilindi va push qilindi (`9391b9a..976ea6c`). Shundan keyin
+  `/srv/media/video-downloader`ning o'ziga ham to'g'ri `.git` va `.gitignore`
+  joylashtirildi — endi bu papka to'liq ishlaydigan git nusxasi.
+- **Nega:** Foydalanuvchi "push" deb so'radi; aniqlashtirishda GitHub repo manzilini
+  berdi. Repo bo'sh emasligi (eski commitlar bor ekani) aniqlandi — shuning uchun
+  yangi, bog'liqsiz tarix boshlanmadi, mavjud tarixga ulandi.
+- **Qanday tekshirildi:** `git ls-remote` orqali repo holati, vaqtinchalik klonda
+  `diff` bilan fayl-ma-fayl solishtirish (faqat kutilgan 7 ta fayl farqli chiqdi),
+  commit/push muvaffaqiyatli, `git status --ignored` orqali `.env`/`cookies.txt`/
+  `*.sqlite3`/`venv/` hech biri commit qilinmagani tasdiqlandi.
+- **Diqqat (keyingi safar):** GitHub push tokeni FAQAT `root`da (`/root/.git-credentials`).
+  `media` userida yo'q. Shuning uchun git commit/push ishlarini root sifatida,
+  to'g'ridan-to'g'ri `/srv/media/video-downloader` ichida bajaring (`sudo -u media`
+  SHART EMAS — root fayllarga baribir kira oladi, faqat egalik `media:media` bo'lib qoladi).
+
 ## 2026-12-08 — "To'ldirish" (fill) funksiyasi qo'shildi, panel butunlay yiqiladigan xato tuzatildi
 
 - **Nima:**
