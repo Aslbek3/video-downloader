@@ -4,6 +4,7 @@ import functools
 import logging
 import os
 import re
+import sys
 import uuid
 from pathlib import Path
 from urllib.parse import urlparse
@@ -24,12 +25,24 @@ from aiogram.types import (
 import cache_db
 import config
 import downloader
+import fill
 import random_source
 from keyboards import quality_markup
 from logger_setup import log_attempt, setup_logging
 
 setup_logging()
 logger = logging.getLogger(__name__)
+
+# `pm2` bu faylni `python bot.py` orqali ishga tushiradi, shuning uchun bu modul
+# "__main__" nomi ostida yuklanadi. panel.py va fill.py esa aylanma importdan qochish
+# uchun funksiya ichida `import bot as bot_module` qiladi — nom "__main__"dan farqli
+# ("bot") bo'lgani uchun Python uni sys.modules'da topolmay BUTUN FAYLNI IKKINCHI MARTA
+# qaytadan bajaradi (yangi `router` va h.k. bilan), bu esa pastdagi
+# `router.include_router(panel.router)` qatorida "Router is already attached"
+# bilan yiqiladi — har safar panel admin tugmasi (random/kanal/admin qo'shish) yoki
+# fill nomzod tanlashi shu yo'lni bossa. Joriy (to'liq yuklangan) modulni "bot" nomi
+# bilan ham ro'yxatdan o'tkazib, qayta bajarilishning oldini olamiz.
+sys.modules.setdefault("bot", sys.modules[__name__])
 
 router = Router()
 
@@ -459,6 +472,8 @@ async def handle_text(message: Message) -> None:
     if message.from_user.id in panel._pending_action:
         if await panel.handle_pending_text(message):
             return
+    if await fill.handle_pending_text(message):
+        return
     text = (message.text or "").strip()
     match = URL_RE.search(text)
     if not match:
@@ -959,6 +974,9 @@ router.include_router(panel.router)
 async def main() -> None:
     bot = build_bot()
     dp = Dispatcher()
+    # fill.router BARCHA boshqa routerlardan oldin ulanishi shart — aks holda
+    # panel.py'dagi F.data.startswith("adm:") umumiy handleri "adm:fill"ni yutib yuboradi.
+    fill.setup(dp)
     dp.include_router(router)
     dp.startup.register(on_startup)
     await dp.start_polling(bot)

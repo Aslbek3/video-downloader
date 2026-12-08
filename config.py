@@ -85,6 +85,14 @@ try:
 except ValueError:
     RANDOM_POST_CHAT_ID = ADMIN_ID
 
+# "To'ldirish" (fill) funksiyasi uchun maqsad kanallar — vergul bilan ajratilgan
+# ro'yxat, postlar round-robin taqsimlanadi. Bittasi xato bersa (topilmadi/bot admin
+# emas) o'sha kanal avtomatik o'chiriladi, qolganlariga davom etiladi.
+FILL_CHANNEL_IDS = [
+    int(x.strip()) for x in os.getenv("FILL_CHANNEL_IDS", "").split(",")
+    if x.strip().lstrip("-").isdigit()
+]
+
 LOG_DIR = os.path.join(BASE_DIR, "logs")
 os.makedirs(LOG_DIR, exist_ok=True)
 DOWNLOADS_LOG_FILE = os.path.join(LOG_DIR, "downloads.log")

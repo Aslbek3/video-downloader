@@ -1,0 +1,66 @@
+## 2026-12-08 — "To'ldirish" (fill) funksiyasi qo'shildi, panel butunlay yiqiladigan xato tuzatildi
+
+- **Nima:**
+  - `fill.py` yangi fayl sifatida yozildi (loyihada avval UMUMAN yo'q edi — "tugmalar
+    ishlamayapti" degan xabar aslida "fayl hali yozilmagan" degani ekan). Admin panelga
+    kanal(lar)ni tasodifiy videolar bilan to'ldirish funksiyasi qo'shildi: nishon
+    (50/100/250/500/Boshqa), Boshlash/To'xtatish, Sinov (3 ta, post qilmasdan),
+    Hisobni noldan. Holat `fill_state.sqlite3`da saqlanadi (nishon, qo'yilgan son,
+    ketma-ket xato, kanal round-robin indeksi, o'chirilgan kanallar).
+  - `bot.py`: `fill.setup(dp)` `main()` ichida Dispatcher yaratilgandan keyin,
+    BARCHA boshqa routerlardan OLDIN chaqiriladi (aks holda `panel.py`dagi
+    `F.data.startswith("adm:")` umumiy handleri `adm:fill`ni yutib yuboradi).
+    `handle_text`ga `fill.handle_pending_text()` tekshiruvi qo'shildi (nishon son
+    kiritish uchun).
+  - `panel.py`: bosh menyuga `[▶️ To'ldirish]` (`adm:fill`) tugmasi qo'shildi.
+  - `config.py` / `.env.example`: `FILL_CHANNEL_IDS` (vergul bilan ajratilgan kanal
+    ID ro'yxati) qo'shildi. **`.env`ga hali qo'shilmagan — admin o'zi kanal
+    ID'larini qo'shishi kerak, aks holda "Boshlash" bosilganda "sozlanmagan"
+    xabari chiqadi.**
+  - **Muhim, alohida topilgan xato (fill bilan bog'liq emas, butun panelga tegishli):**
+    `bot.py` pm2 orqali `python bot.py` deb ishga tushadi, shuning uchun u
+    `__main__` nomi ostida yuklanadi. `panel.py`dagi `import bot as bot_module`
+    (aylanma importdan qochish uchun funksiya ichida) shu sababli HAR SAFAR butun
+    `bot.py`ni IKKINCHI marta, boshqa `router` obyekti bilan qayta bajarardi va
+    `router.include_router(panel.router)` qatorida "Router is already attached"
+    bilan yiqilardi — bu "🎲 Random", "🔌 Kanal ulash/uzish", "👥 Admin qo'shish/olib
+    tashlash" tugmalarining HAMMASI jim-jimgina (botni yiqitmasdan, faqat log
+    fayliga xato yozib) ishlamasligiga olib kelgan, muammo bu ish boshlanishidan
+    OLDIN ham mavjud bo'lgan. `bot.py`ga `sys.modules.setdefault("bot",
+    sys.modules[__name__])` qo'shib tuzatildi (shunday qilib keyingi
+    `import bot as bot_module` qayta bajarilmasdan joriy modulni topadi).
+- **Nega:** Admin "/fill tugmalari ishlamayapti" deb xabar berdi; diagnostika
+  natijasida fayl umuman yo'q ekani aniqlandi. Qurilish davomida yuqoridagi
+  aylanma-import xatosi ham aniqlanib, shu yerda tuzatildi (chunki `fill.py`ning
+  o'zi ham xuddi shu `import bot as bot_module` andozasidan foydalanadi — tuzatilmasa
+  "Sinov"/"Boshlash" ham xuddi shunday yiqilardi).
+- **Qanday tekshirildi:**
+  - `ast.parse` — barcha o'zgargan fayllar sintaksisi toza.
+  - `import bot; import fill` — real `.env` bilan to'liq yuklanadi, xatosiz.
+  - Callback filtrlari qo'lda sinaldi: `adm:fill` → faqat `fill.cb_open`ga tushadi,
+    `adm:stats` kabi boshqalar `fill.router`da UMUMAN mos kelmaydi (demak
+    `panel.py`ga xavfsiz o'tadi).
+  - `fill._get_state/_set_state/_next_channel` sqlite mantiqi: nishon qo'yish,
+    2 kanal round-robin, bitta kanal o'chirilganda qolgan birida davom etishi,
+    hammasi o'chganda `None` qaytishi, hisobni noldan tozalash — hammasi alohida
+    sinovda to'g'ri natija berdi.
+  - `python bot.py`ni `__main__` sifatida simulyatsiya qilib (`runpy`), keyin
+    `import bot as bot_module` chaqirildi — avval "Router is already attached"
+    bilan yiqilardi, tuzatishdan keyin xatosiz o'tdi.
+  - `pm2 restart media-video-dl` — jarayon `online`, xato logida YANGI yozuv
+    yo'q (eski xato faqat tuzatishdan OLDINGI restartda qolgan).
+  - `df -h`, `free -m`, `pm2 list` — normal, boshqa botlarga (media-anibla va h.k.)
+    tegilmagan.
+  - **Telegram'da tugmalarni haqiqiy bosib sinash QILINMADI** — buni admin o'zi
+    botda tekshirishi kerak (`adm:fill` ochish, 🧪 Sinov, kichik nishon bilan
+    ▶️ Boshlash).
+- **Diqqat (keyingi safar):**
+  - `FILL_CHANNEL_IDS` `.env`da BO'SH — "Boshlash" hozircha "sozlanmagan" deb
+    rad etadi, toki admin kanal ID(lar)ini qo'shib qayta ishga tushirmaguncha
+    (`.env` → `pm2 restart media-video-dl --update-env`).
+  - Bu loyihada endi IKKINCHI marta `import <shu fayl nomi> as X` andozasi
+    qo'shilsa (hozir faqat `bot` uchun), xuddi shu "ikkinchi marta qayta bajarilish"
+    xatarini tekshirib ko'ring — `sys.modules.setdefault(...)` andozasi faqat
+    "o'zi-o'zini import qiladigan, lekin skript sifatida ishga tushadigan" modul
+    (ya'ni `bot.py`) uchun kerak, boshqa modullar (`config`, `downloader`, ...)
+    hech qachon skript sifatida ishga tushmaydi, shuning uchun ularda bu xavf yo'q.

@@ -133,6 +133,7 @@ async def _render_main(bot: Bot) -> tuple[str, InlineKeyboardMarkup]:
             InlineKeyboardButton(text="📜 Loglar", callback_data="adm:logs"),
         ],
         [InlineKeyboardButton(text="🔍 Faylni tekshir", callback_data="adm:check")],
+        [InlineKeyboardButton(text="▶️ To'ldirish", callback_data="adm:fill")],
         [InlineKeyboardButton(text="🔄 Yangilash", callback_data="adm:main")],
     ]
     return text, InlineKeyboardMarkup(inline_keyboard=buttons)
