@@ -1,3 +1,37 @@
+## 2026-12-08 — "Rad foizi yuqori" sababi topildi: freeze-tekshiruv haddan tashqari qattiq edi
+
+- **Nima:** Foydalanuvchi "⚠️ Rad foizi yuqori" xabarini olgach, nega ekanini
+  so'radi. `downloads.log`dagi oxirgi ~26 ta "rad etildi" yozuvi tahlil qilindi:
+  ~46%i "qotib qolgan" (freeze), ~38%i "past aniqlik" sababli edi.
+  - **"past aniqlik"** (width<640) — haqiqiy, to'g'ri rad: tekshirilgan namunada
+    (540x360) manba videoning o'zi past aniqlikda ekan (NoodleMagazine'da
+    "720p" so'ralsa ham, manbada undan yuqori yo'q bo'lsa past qaytadi) — BU
+    TUZATILMADI, chunki check o'zi to'g'ri ishlayapti.
+  - **"qotib qolgan"** — HAQIQIY FALSE-POSITIVE manbasi topildi. Ikki real
+    faylda ffmpeg `freezedetect` xom natijasi qo'lda tekshirildi: deyarli
+    har doim (1) videoning BOSHIDA 2-5s statik sarlavha-kadri (intro) yoki
+    (2) OXIRIDA tabiiy to'xtash (fade-out, `freeze_duration` yozilmasdan fayl
+    tugashi) sabab bo'lgan — bu ikkisi HAM buzilish belgisi emas, deyarli
+    HAR QANDAY videoda uchraydigan normal holat. Eski kod har qanday
+    freeze_start'ni (chekkada bo'lsa ham) shubhali deb hisoblardi.
+  - `quality._check_freeze`: `FREEZE_EDGE_GRACE_SEC=15` qo'shildi — videoning
+    boshi/oxiridan shuncha ichkarida bo'lgan freeze endi E'TIBORGA OLINMAYDI,
+    faqat O'RTADA sodir bo'lgan (haqiqatan nuqsonli) freeze rad etadi.
+    `MAX_FREEZE_SEC` 2.0'dan 4.0'ga oshirildi (qisqa sahna-o'zgarishi/kam
+    harakatli lahzalar ham false-positive bermasin).
+- **Qanday tekshirildi:** 2 ta real "qotib qolgan" deb rad etilgan URL qayta
+  yuklab olindi (`downloader.download`), xom `ffmpeg -vf freezedetect=...`
+  natijasi qo'lda o'qildi — ikkisida ham freeze boshi/oxirida ekani
+  tasdiqlandi. Tuzatishdan keyin bitta real faylda `python -m quality` orqali
+  qayta tekshirildi — avval rad bo'lgan fayl endi "OK" chiqdi. `pm2 restart`
+  (fill ishlamayotganini oldin tasdiqlab) — `online`, xato yo'q.
+- **Diqqat (keyingi safar):** Agar "rad foizi" yana ko'tarilib ketsa — AVVAL
+  `downloads.log`dan "rad etildi" sabablarini sanab (`grep "rad etildi"`),
+  qaysi sabab ustunlik qilayotganini aniqlang, keyin SHU sababning haqiqiy
+  video(lar)ini qayta yuklab, qo'lda tekshiring (taxmin qilmang) — xuddi shu
+  usul bilan "past aniqlik" HAQIQIY (tuzatilmaydi), "qotib qolgan" esa
+  FALSE-POSITIVE (tuzatildi) ekani aniqlandi.
+
 ## 2026-12-08 — Umumiy xato tekshiruvi: downloader.py None-qaytarish, log shovqini
 
 - **Nima:** Foydalanuvchi "xatoliklar bormi tekshir" deb so'rashi bilan `pm2 logs`
