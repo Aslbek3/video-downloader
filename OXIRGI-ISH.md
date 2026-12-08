@@ -1,3 +1,34 @@
+## 2026-12-08 — fill.py mustahkamlandi (worker xavfsizligi, rad-foiz monitoring), sifat chegaralari sozlandi
+
+- **Nima:**
+  - `fill._process_one`: `_pick_candidate()` endi `try` blokining ICHIDA — avval
+    tashqarida edi, xato chiqsa (masalan `bot_module` import muammosi) butun worker
+    coroutine'i o'lib, `asyncio.gather` orqali ikkinchi worker ham to'xtab qolardi.
+  - `fill.py`: rad-foiz oynasi qo'shildi (`_rad_window`, oxirgi 20 urinish) — agar
+    shulardan 14+ si sifat/hajm bo'yicha rad etilsa (tizim xatosi emas), to'ldirish
+    to'xtaydi va adminga "⚠️ Rad foizi yuqori" xabari ketadi. Har yangi "▶️ Boshlash"da
+    oyna tozalanadi.
+  - `quality._check_blur`: nisbat endi `start / mid` (avval `start / min(mid, end)`),
+    chegara `MAX_BLUR_RATIO` 1.8 dan 2.2'ga oshirildi (kamroq noto'g'ri rad bo'lishi uchun).
+  - `bot.py`: `MIN_DURATION_SEC = 480` qo'shildi, `_pick_random_candidate` endi juda
+    qisqa (8 daqiqadan kam) nomzodlarni ham rad etadi (avval faqat `MAX_DURATION_SEC`
+    tekshirilardi). `_pick_tag_candidate`ga ATAYLAB tegilmadi (so'ralmagan).
+- **Nega:** fill.py birinchi versiyasi yozilgandan keyin foydalanuvchi qo'shimcha
+  mustahkamlash so'radi — worker bitta kutilmagan xatodan butunlay to'xtab qolmasin,
+  va manba vaqtincha sifatsiz video bera boshlasa (masalan hammasi xira/qisqa chiqsa)
+  nishonga yetguncha behuda urinib yotmasdan erta to'xtasin.
+- **Qanday tekshirildi:** `_pick_candidate`ni qo'lda xato tashlaydigan qilib almashtirib
+  `_process_one` chaqirildi — worker yiqilmadi, `consecutive_errors` 1ga oshdi, xato
+  logga yozildi. `_record_rad_outcome`ni 14/20 `True` bilan 20 marta chaqirib —
+  `stop_event` to'g'ri o'rnatildi, admin xabari to'g'ri matn bilan "yuborildi"
+  (soxta bot orqali), oyna tozalandi. `ast.parse` + `import bot, fill, quality` —
+  barchasi xatosiz yuklandi. `pm2 restart media-video-dl` — `online`, xato yo'q.
+- **Diqqat (keyingi safar):** Rad-foiz va ketma-ket-xato — IKKI ALOHIDA hisoblagich.
+  Kanalga post qilishdagi xato yoki "nomzod topilmadi" rad-foiz oynasiga KIRMAYDI
+  (faqat `consecutive_errors`ga), faqat quality.check/hajm bo'yicha rad SHU oynaga
+  yoziladi. Agar kelajakda bu ikkisini birlashtirish kerak bo'lsa, buni ataylab
+  ajratilganini unutmang.
+
 ## 2026-12-08 — Git tarixi tiklandi, o'zgarishlar GitHub'ga push qilindi
 
 - **Nima:** `/srv/media/video-downloader`da `.git` yo'q edi (2026-10-29 migratsiyasida
