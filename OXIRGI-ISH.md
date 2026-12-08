@@ -1,3 +1,27 @@
+## 2026-12-08 — "To'ldirish tugadi" xabari aniqlashtirildi (bot restart bilan aralashmasin)
+
+- **Nima:** Foydalanuvchi "to'ldirish tugadi dedi, lekin kanalda bitta ham video
+  yo'q (u ham /random'dan)" deb xabar berdi. Sabab: Claude kod deploy qilish uchun
+  `pm2 restart media-video-dl` qilgan payt(lar)da, foydalanuvchi "▶️ Boshlash"
+  bosib "to'ldirish"ni ishga tushirgan edi — restart jarayonni `asyncio.CancelledError`
+  bilan o'rtada uzib qo'ydi, lekin `_run()`ning `finally` bloki baribir ishlab,
+  "📦 To'ldirish tugadi" deb yozardi — aslida majburan to'xtatilgan, tabiiy
+  tugamagan edi. Bu IKKI MARTA takrorlandi (bir xil sababdan).
+  `fill._run()`ga `asyncio.CancelledError`ni alohida ushlovchi blok qo'shildi —
+  endi shu holatda xabar "⚠️ To'ldirish TO'XTATILDI (bot qayta ishga tushirildi —
+  nishon/hisob saqlangan)" deb aniq chiqadi, "tugadi" bilan aralashmaydi.
+- **Nega:** Xabar matni ikki butunlay boshqa holatni ("nishonga yetib tugadi" va
+  "majburan uzildi") bir xil so'z bilan ifodalagani uchun foydalanuvchi
+  chalkashib qoldi.
+- **Qanday tekshirildi:** `_worker`ni soxta (abadiy kutadigan) funksiya bilan
+  almashtirib, `_run` task'ini qo'lda `.cancel()` qilib sinadim — adminga
+  yuborilgan (soxta) xabar aynan "TO'XTATILDI (bot qayta ishga tushirildi)"
+  matni bilan chiqdi. `pm2 restart` — `online`, xato yo'q.
+- **Diqqat (keyingi safar — BU ENG MUHIMI):** Kod o'zgartirib `pm2 restart
+  media-video-dl` qilishdan OLDIN, agar fill ishlayotgan bo'lishi mumkin bo'lsa —
+  avval `fill._is_running()`ni tekshir (yoki foydalanuvchidan so'ra). Xotiraga
+  ham yozildi: `/root/.claude/projects/-root-bot/memory/feedback_pm2_restart_active_jobs.md`.
+
 ## 2026-12-08 — Kanalga alohida rasm/photo post qilish o'chirildi (STORAGE_CHANNEL_ID oqimida)
 
 - **Nima:** Foydalanuvchi FILL_CHANNEL_IDS va STORAGE_CHANNEL_ID'ni bir xil kanalga
