@@ -235,13 +235,23 @@ async def _download_with_fallback(url: str) -> tuple["downloader.DownloadResult"
 
 # --- Telegram'ga joylash (flood-control uchun qayta urinish) --------------------------
 
-async def _send_with_retry(bot: Bot, channel_id: int, video_path: str, caption: str) -> None:
+async def _send_with_retry(
+    bot: Bot, channel_id: int, video_path: str, caption: str,
+    duration: Optional[int], width: Optional[int], height: Optional[int],
+    thumb_path: Optional[str],
+) -> None:
+    # duration/width/height/thumbnail berilmasa, ffmpeg merge qilgan video+audio
+    # faylda Telegram ularni o'zi aniqlab bo'lguncha "qora ekran + 00:00" ko'rsatadi
+    # (CLAUDE.md'dagi "qora ekran" muammosi — downloader.py'dagi +faststart yolgiz
+    # kifoya qilmaydi, bu metadata ham kerak; fill.py yozilganda bu unutilgan edi).
+    thumb_file = FSInputFile(thumb_path) if thumb_path else None
     attempt = 0
     while True:
         attempt += 1
         try:
             await bot.send_video(
-                channel_id, FSInputFile(video_path), caption=caption, supports_streaming=True
+                channel_id, FSInputFile(video_path), caption=caption, supports_streaming=True,
+                duration=duration, width=width, height=height, thumbnail=thumb_file,
             )
             return
         except TelegramRetryAfter as e:
@@ -317,7 +327,10 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
         title = (info.get("title") or "")[:150]
         caption = f"{title}\n#{result.height}p" if result.height else title
         try:
-            await _send_with_retry(bot, channel_id, video_path, caption)
+            await _send_with_retry(
+                bot, channel_id, video_path, caption,
+                result.duration, result.width, result.height, thumb_path,
+            )
         except Exception as e:
             async with _state_lock:
                 state = _get_state()
