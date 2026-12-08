@@ -1,3 +1,20 @@
+## 2026-12-08 — Kanalga alohida rasm/photo post qilish o'chirildi (STORAGE_CHANNEL_ID oqimida)
+
+- **Nima:** Foydalanuvchi FILL_CHANNEL_IDS va STORAGE_CHANNEL_ID'ni bir xil kanalga
+  (`-1005805542083`) tenglashtirgach, oddiy yuklab olish oqimi (`_download_worker`,
+  `/random`/foydalanuvchi so'rovi/auto-fetch) videodan tashqari ALOHIDA bitta rasm
+  (thumbnail) ham postlayotgani ma'lum bo'ldi — `fill.py` bunday qilmaydi, endi
+  ikkisi mos keldi. `bot.py`da `sent_photo = await bot.send_photo(...)` chaqiruvi
+  o'chirildi, `sent_photo = None` qoldirildi (pastdagi `copy_message`/`cache_db.save`
+  kodi o'zgarishsiz — ular allaqachon `sent_photo is None` holatini to'g'ri
+  boshqarardi).
+- **Nega:** Foydalanuvchi so'radi — "hozirda keraksiz".
+- **Qanday tekshirildi:** `ast.parse` + `import bot` xatosiz, `pm2 restart` — `online`,
+  xato logida yangi xato yo'q.
+- **Diqqat (keyingi safar):** Agar rasm-post qayta kerak bo'lsa — git tarixidan
+  (`git log -p -- bot.py`, ushbu commitdan OLDINGI versiya) qatorni qaytarish
+  kifoya, mantiq butunlay saqlanib qolgan (faqat bitta chaqiruv olib tashlangan).
+
 ## 2026-12-08 — MIN_DURATION_SEC 480 -> 120 (/random "mos video topilmadi" bilan yiqilib qolgan)
 
 - **Nima:** Foydalanuvchi real botda "❌ Mos video topilmadi (live yoki juda uzun
