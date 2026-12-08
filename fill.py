@@ -417,14 +417,26 @@ async def _run(bot: Bot, dry: bool = False) -> None:
 
     _claimed = 0
     _rad_window.clear()
+    cancelled = False
     try:
         await asyncio.gather(_worker(bot, stop_event), _worker(bot, stop_event))
+    except asyncio.CancelledError:
+        # Bot qayta ishga tushirilsa/yangilansa (pm2 restart) joriy to'ldirish ham
+        # shu bilan to'xtaydi — bu holatni oddiy "tugadi"dan ajratib ko'rsatamiz,
+        # aks holda 0 ta qo'yilgan bo'lsa ham "tugadi" deb chalkash xabar ketadi.
+        cancelled = True
+        raise
     finally:
         state = _get_state()
+        title = (
+            "⚠️ <b>To'ldirish TO'XTATILDI</b> (bot qayta ishga tushirildi — nishon/hisob saqlangan)"
+            if cancelled else
+            "📦 <b>To'ldirish tugadi</b>"
+        )
         try:
             await bot.send_message(
                 config.ADMIN_ID,
-                "📦 <b>To'ldirish tugadi</b>\n"
+                f"{title}\n"
                 f"Nishon: {state['target']}, qo'yildi: {state['posted']}\n"
                 f"Ketma-ket xato: {state['consecutive_errors']}",
                 parse_mode="HTML",
