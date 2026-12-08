@@ -1,3 +1,40 @@
+## 2026-12-08 — Umumiy xato tekshiruvi: downloader.py None-qaytarish, log shovqini
+
+- **Nima:** Foydalanuvchi "xatoliklar bormi tekshir" deb so'rashi bilan `pm2 logs`
+  to'liq tarixi (400 qator) tekshirildi, 2 muammo topildi:
+  1. **Haqiqiy, ko'rinadigan buzilish:** `downloader.extract_info()` (yt-dlp) ba'zan
+     xato tashlamasdan `None` qaytargan — `bot.py`dagi `handle_text`,
+     `_pick_random_candidate`, `_pick_tag_candidate` (uchtasi ham) keyin
+     `downloader.is_live(info)` chaqirganda `info.get(...)` → `AttributeError:
+     'NoneType' object has no attribute 'get'` bilan yiqilardi. Foydalanuvchi
+     uchun natija: "🔎 Havola tekshirilmoqda..." xabari holida qolib ketadi,
+     hech qanday javob kelmaydi. **Bu downloader.py'da tuzatildi** — avvalgi
+     ko'rsatmada "downloader.py'ni o'zgartirma" deyilgan edi (fill qurish
+     vazifasida), shuning uchun AVVAL foydalanuvchidan tasdiq so'raldi, "ha"
+     deyilgandan keyin tuzatildi: `extract_info` endi `None` qaytarsa o'rniga
+     tushunarli `DownloadError` ko'taradi (hamma chaqiruvchida allaqachon
+     ushlanadi, qo'shimcha o'zgarish kerak emas).
+  2. **Zararsiz, lekin chalkashtiruvchi log shovqini:** `panel._edit` va
+     `fill._render_and_edit` — admin bir xil ekranni qayta bossa (masalan
+     "🔄 Yangilash" mazmuni o'zgarmaganda), Telegram "message is not modified"
+     deb `TelegramBadRequest` qaytaradi, bu kod ichida `ERROR` sifatida
+     loglanardi — haqiqiy xato emas. Endi bu aniq xabar matni tekshirilib,
+     loglanmaydi, faqat BOSHQA (haqiqiy) tahrirlash xatolari loglanadi.
+  - **Bonus topilma (xato emas, tasdiq):** `fill_state.sqlite3`dan ko'rindi —
+    oldingi "to'ldirish" (nishon 100) rad-foiz xavfsizlik mexanizmi orqali
+    25/100da to'g'ri avtomatik to'xtagan ekan (ketma-ket 14+/20 rad bo'lgani
+    uchun) — bu BUG emas, 2026-12-08'da qo'shilgan xavfsizlik funksiyasi
+    aynan mo'ljallangandek ishlagan.
+- **Qanday tekshirildi:** `grep -n "Traceback\|AttributeError"` orqali pm2
+  loglarining 400 qatori tahlil qilindi, har bir traceback aniq fayl/qatorgacha
+  kuzatildi. Tuzatishdan keyin `ast.parse` + `pm2 restart` — `online`, xato yo'q.
+  Qayta ishga tushirishdan oldin `fill`ning hozir ishlamayotgani (oxirgi faoliyat
+  5+ soat oldin) tasdiqlandi — endi qoidaga rioya qilindi.
+- **Diqqat (keyingi safar):** `handle_text`, `_pick_random_candidate`,
+  `_pick_tag_candidate` uchtasi ham `downloader.extract_info`ga tayanadi — agar
+  kelajakda yangi joy shu funksiyani chaqirsa, endi `None` qaytarish haqida
+  qayg'urish shart emas (hamisha `DownloadError` yoki haqiqiy `dict`).
+
 ## 2026-12-08 — "To'ldirish tugadi" xabari aniqlashtirildi (bot restart bilan aralashmasin)
 
 - **Nima:** Foydalanuvchi "to'ldirish tugadi dedi, lekin kanalda bitta ham video
