@@ -1,3 +1,27 @@
+## 2026-12-08 — fill.py postlagan videolar "qora ekran + 00:00" bo'lib ko'rinardi
+
+- **Nima:** Foydalanuvchi kanaldagi videolar qora ekran va 00:00 davomiylik
+  bilan ko'rinayotganini xabar qildi. `CLAUDE.md`dagi oldindan hujjatlashtirilgan
+  "qora ekran + 00:00" muammosi (2026-07-27) ikki qismdan iborat edi: (1)
+  `downloader.py`da `+faststart` (ALLAQACHON bor, fill ham shu funksiyadan
+  foydalanadi), (2) `send_video`ga `duration`/`width`/`height`/`thumbnail`
+  metadata'ni uzatish — FILL.PY YOZILGANDA SHU IKKINCHI QISM TUSHIB QOLGAN edi
+  (`_send_with_retry` faqat `caption` bilan `bot.send_video()` chaqirardi).
+  Tuzatildi — endi `bot.py`dagi asosiy oqim bilan bir xil to'liq metadata
+  uzatiladi.
+- **Nega:** `fill.py` yozilganda `bot.py`dagi mavjud `_download_worker`
+  pattern'i to'liq nusxalanmagan, shu bitta joy (metadata) e'tibordan chetda
+  qolgan.
+- **Qanday tekshirildi:** `ast.parse` xatosiz. Tuzatish joylashtirilganda
+  "to'ldirish" FAOL ishlayotgan edi (5/50) — kechiktirmay (har safar qora
+  ekranli video qo'yilib ketmasligi uchun) qayta ishga tushirildi, hisob
+  saqlanib qoldi (foydalanuvchi "Boshlash"ni qayta bosishi kerak).
+  `pm2 restart` — `online`, xato yo'q.
+- **Diqqat (keyingi safar):** Agar `bot.py`dagi asosiy oqimga yana o'zgartirish
+  kiritilsa (masalan yangi metadata maydoni qo'shilsa), `fill.py`dagi
+  `_send_with_retry`ni ham moslashtirishni unutmang — ikkisi alohida
+  `send_video` chaqiruviga ega, avtomatik sinxronlanmaydi.
+
 ## 2026-12-08 — "Rad foizi yuqori" sababi topildi: freeze-tekshiruv haddan tashqari qattiq edi
 
 - **Nima:** Foydalanuvchi "⚠️ Rad foizi yuqori" xabarini olgach, nega ekanini
