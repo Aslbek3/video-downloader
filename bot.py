@@ -898,9 +898,12 @@ async def _download_worker(bot: Bot, worker_id: int) -> None:
                 height=result.height,
                 thumbnail=thumb_file,
             )
+            # 2026-12-08 (foydalanuvchi so'rovi, hozircha keraksiz): kanalga video bilan
+            # birga alohida rasm/photo post qilish o'chirildi. Video o'zining ichidagi
+            # preview-kadri (`thumbnail=thumb_file`, yuqorida) bilan ketadi, shuning uchun
+            # alohida xabar shart emas. `sent_photo` pastda `None` sifatida ishlatiladi —
+            # qayta yoqish uchun shunchaki pastdagi qatorni qaytarish kifoya.
             sent_photo = None
-            if thumb_path:
-                sent_photo = await bot.send_photo(dest_chat_id, photo=FSInputFile(thumb_path))
 
             if config.STORAGE_CHANNEL_ID:
                 # chat_id == dest_chat_id bo'lsa (2026-08-16, RANDOM_POST_CHAT_ID storage
