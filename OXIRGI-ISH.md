@@ -1,3 +1,24 @@
+## 2026-12-08 — MIN_DURATION_SEC 480 -> 120 (/random "mos video topilmadi" bilan yiqilib qolgan)
+
+- **Nima:** Foydalanuvchi real botda "❌ Mos video topilmadi (live yoki juda uzun
+  bo'lib chiqdi)" xabarini oldi. Tekshirilganda: manbadagi (NoodleMagazine) videolarning
+  ~50%i 480 soniyadan, lekin faqat ~10%i 120 soniyadan qisqa ekani aniqlandi.
+  `_pick_random_candidate` 5 marta urinadi — 50% rad bilan ko'p hollarda 5 urinishning
+  hammasi muvaffaqiyatsiz tugab, `/random` butunlay yiqilib qolardi. `bot.py`da
+  `MIN_DURATION_SEC` 480'dan 120'ga tushirildi.
+- **Nega:** Oldingi ishda `MIN_DURATION_SEC = 480` foydalanuvchi so'rovi bilan
+  qo'shilgan edi, lekin bu qiymat manbaning haqiqiy kontent profiliga mos emas
+  ekani amalda ko'rinib qoldi — nazariy to'g'ri talab, lekin noto'g'ri raqam bilan.
+- **Qanday tekshirildi:** 10 ta tasodifiy URL'ning haqiqiy davomiyligi
+  `downloader.extract_info` orqali olindi (46s, 262s, 524s, 408s, 129s, 579s, 516s,
+  352s, 545s, 539s) — 480s chegarasida 5/10 (50%) rad, 120s chegarasida 1/10 (10%)
+  rad. `pm2 restart` — `online`, xato yo'q.
+- **Diqqat (keyingi safar):** Agar kelajakda yana shunga o'xshash "minimal/maksimal
+  chegara" qo'shilsa — HAR DOIM avval manbadan haqiqiy namuna olib (`downloader.extract_info`
+  bilan 8-10 ta URL) qiymatni tasdiqlang, faqat so'rovdagi raqamga ishonib
+  qo'yib yubormang. Manba o'zgarsa (yangi provider qo'shilsa) bu qiymatni qayta
+  tekshirish kerak bo'ladi.
+
 ## 2026-12-08 — fill.py: 720p->480p sifat zanjiri, 700MB fallback
 
 - **Nima:**
