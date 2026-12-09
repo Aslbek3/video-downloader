@@ -114,12 +114,16 @@ def _do_removeadmin(user_id: int) -> tuple[bool, str]:
 
 
 def _persist_channel_id(channel_id: str) -> None:
-    """STORAGE_CHANNEL_ID va RANDOM_POST_CHAT_ID'ni .env'ga yozib, joriy ishlayotgan
-    jarayonning config qiymatlarini ham yangilaydi (restart shart emas)."""
+    """STORAGE_CHANNEL_ID, RANDOM_POST_CHAT_ID va FILL_CHANNEL_IDS'ni .env'ga yozib,
+    joriy ishlayotgan jarayonning config qiymatlarini ham yangilaydi (restart shart
+    emas). FILL_CHANNEL_IDS ham shu BITTA kanalga tenglashtiriladi — 2026-12-08,
+    foydalanuvchi xabari bilan aniqlangan xato: avval FILL_CHANNEL_IDS bu yerdan
+    mustaqil edi, panel orqali kanal almashtirilganda "to'ldirish" eski (endi
+    uzilgan) kanalga postlashda davom etib qolardi."""
     if os.path.exists(config.ENV_PATH):
         with open(config.ENV_PATH, "r", encoding="utf-8") as f:
             lines = f.readlines()
-        for key in ("STORAGE_CHANNEL_ID", "RANDOM_POST_CHAT_ID"):
+        for key in ("STORAGE_CHANNEL_ID", "RANDOM_POST_CHAT_ID", "FILL_CHANNEL_IDS"):
             found = False
             for i, line in enumerate(lines):
                 if line.startswith(f"{key}="):
@@ -132,6 +136,7 @@ def _persist_channel_id(channel_id: str) -> None:
             f.writelines(lines)
     config.STORAGE_CHANNEL_ID = channel_id
     config.RANDOM_POST_CHAT_ID = int(channel_id) if channel_id else config.ADMIN_ID
+    config.FILL_CHANNEL_IDS = [int(channel_id)] if channel_id else []
 
 
 # --- /start, /help -------------------------------------------------------------------

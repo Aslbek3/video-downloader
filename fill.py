@@ -47,6 +47,12 @@ FILL_QUALITIES = ("720p", "480p")
 # mumkin) — kanalga tezroq/yengilroq tushishi uchun bir marta pastroq sifatga
 # tushib qayta yuklanadi.
 FILL_SIZE_FALLBACK_MB = 700
+# downloader.download() ichida tashqi timeout YO'Q (yt-dlp+aria2c sinxron bloklovchi
+# chaqiruv) — tarmoq/server muammosida abadiy osilib qolishi mumkin edi, bu esa
+# asyncio.gather orqali IKKI workerni ham to'xtatib, "to'ldirish" orqa fonda butunlay
+# qolib ketardi (2026-12-09/10, foydalanuvchi xabari bilan aniqlangan). Shuning uchun
+# har bir yuklash shu vaqtdan ko'p davom etsa, osilib qolgan deb hisoblanadi.
+FILL_DOWNLOAD_TIMEOUT_SEC = 600
 DISK_PAUSE_BYTES = 3 * 1024 ** 3
 MAX_CONSECUTIVE_ERRORS = 5
 RAD_WINDOW_SIZE = 20
@@ -225,10 +231,17 @@ async def _download_with_fallback(url: str) -> tuple["downloader.DownloadResult"
     last_exc: Optional[downloader.DownloadError] = None
     for quality_name in FILL_QUALITIES:
         try:
-            result = await downloader.download(url, quality_name)
+            result = await asyncio.wait_for(
+                downloader.download(url, quality_name), timeout=FILL_DOWNLOAD_TIMEOUT_SEC
+            )
             return result, quality_name
         except downloader.DownloadError as e:
             last_exc = e
+            continue
+        except asyncio.TimeoutError:
+            last_exc = downloader.DownloadError(
+                f"Yuklash {FILL_DOWNLOAD_TIMEOUT_SEC}s'dan uzoq davom etdi (osilib qolgan deb hisoblandi)."
+            )
             continue
     raise last_exc
 
@@ -291,8 +304,10 @@ async def _process_one(bot: Bot, stop_event: asyncio.Event) -> None:
             if next_idx < len(FILL_QUALITIES):
                 lower_quality = FILL_QUALITIES[next_idx]
                 try:
-                    retry_result = await downloader.download(url, lower_quality)
-                except downloader.DownloadError:
+                    retry_result = await asyncio.wait_for(
+                        downloader.download(url, lower_quality), timeout=FILL_DOWNLOAD_TIMEOUT_SEC
+                    )
+                except (downloader.DownloadError, asyncio.TimeoutError):
                     retry_result = None
                 if retry_result is not None:
                     if os.path.exists(video_path):
