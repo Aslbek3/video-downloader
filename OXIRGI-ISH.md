@@ -1,3 +1,25 @@
+## 2026-12-10 — MAX_CONCURRENT_DOWNLOADS 2 -> 1 (CPU 100%ga yetgani uchun)
+
+- **Nima:** Foydalanuvchi "CPU 100% bo'lib ketgan" deb xabar berdi. `top` bilan
+  tasdiqlandi: ikki `ffmpeg` jarayoni (sifat-tekshiruv, `quality._check_decode_errors`/
+  `_check_freeze`) bir vaqtda 237% va 181% CPU yeb turgan edi — fill'ning qattiq
+  "2 worker" dizayni sabab (shu payt "to'ldirish" ishlab turardi, nishon 800).
+  `config.MAX_CONCURRENT_DOWNLOADS` standart qiymati 2'dan 1'ga tushirildi
+  (`config.py`, `.env.example`, `.env`). `fill.py`'dagi qattiq `asyncio.gather(_worker,
+  _worker)` endi `config.MAX_CONCURRENT_DOWNLOADS` sonidan worker yaratadi — ikki
+  alohida tizim (asosiy navbat va fill) endi BITTA sozlama bilan boshqariladi.
+- **Nega:** Boshqa botlar bilan umumiy VPS'da CPU 100%ga yetib, boshqa xizmatlarga
+  ta'sir qilish xavfi bor edi (xuddi `anibla_bot` kabi, bitta video navbatda).
+- **Qanday tekshirildi:** `top -bn1` o'zgarishdan OLDIN (ikki ffmpeg 237%+181%,
+  `%Cpu(s) idle: 26.0`) va KEYIN (`idle: 94.1`) solishtirildi — CPU yuklamasi
+  keskin pasaydi. `pm2 restart --update-env` keyin log: "Parallel yuklab olish: 1".
+  Fill hozir faol ishlayotgani (nishon 800, 8-postda) tasdiqlangan holda, CPU
+  muammosi FAVQULODDA deb topilib, darhol qayta ishga tushirildi (hisob saqlangan,
+  foydalanuvchi "Boshlash"ni qayta bosishi kerak).
+- **Diqqat (keyingi safar):** Agar kelajakda yana tezlik kerak bo'lib, parallel
+  sonini oshirish so'ralsa — `.env`dagi `MAX_CONCURRENT_DOWNLOADS`ni o'zgartirish
+  YETARLI (kod ikkisini ham shundan o'qiydi, alohida joy tahrirlash kerak emas).
+
 ## 2026-12-10 — Kanal sinxronizatsiyasi va yuklash timeout (ikki real xato)
 
 - **Nima:**
