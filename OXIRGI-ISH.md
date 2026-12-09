@@ -1,3 +1,52 @@
+## 2026-12-10 — Kanal sinxronizatsiyasi va yuklash timeout (ikki real xato)
+
+- **Nima:**
+  1. Foydalanuvchi "kanal uzib-ulanishda muammo, yangi kanal qolib eski
+     uzilgan kanalga joylash davom etmoqda" deb xabar berdi. Sabab: `FILL_CHANNEL_IDS`
+     va `STORAGE_CHANNEL_ID`/`RANDOM_POST_CHAT_ID` bir-biridan MUSTAQIL edi —
+     panel orqali kanal almashtirilsa faqat ikkinchisi yangilanardi. `.env`da
+     tasdiqlandi: `STORAGE_CHANNEL_ID=-1005919441706` (yangi), lekin
+     `FILL_CHANNEL_IDS=-1005805542083` (eski, uzilgan) qolgan edi.
+     `bot.py`'dagi `_persist_channel_id` endi `FILL_CHANNEL_IDS`ni ham bitta
+     ulangan kanalga tenglashtiradi (hamma joyda, restart shart emas).
+  2. Foydalanuvchi "hisobotda nechta yuklangani/qolgani aniq ko'rinmayapti,
+     orqa fonda qolib ketish holatlari bo'lmoqda" dedi. Tekshirilganda:
+     `fill.py`dagi `downloader.download()` chaqiruvida HECH QANDAY timeout
+     yo'q edi (yt-dlp+aria2c sinxron bloklovchi chaqiruv, `run_in_executor`
+     ichida). Bitta video tarmoq/server muammosida abadiy osilib qolsa,
+     `asyncio.gather` orqali IKKI worker ham to'xtab, "to'ldirish tugadi/
+     to'xtatildi" hisoboti HECH QACHON kelmasdi (chunki `_run()` finally bloki
+     `gather()` qaytishini kutadi, u esa hech qachon qaytmaydi). Jonli
+     tekshiruvda tasdiqlandi: pm2 loglarida oxirgi haqiqiy yozuvdan keyin
+     ~30+ daqiqa to'liq jimlik, lekin jarayon "sleeping" (zombie emas) holatda.
+     `FILL_DOWNLOAD_TIMEOUT_SEC=600` bilan `asyncio.wait_for` o'raldi (ikki
+     joyda: asosiy yuklash va 700MB fallback qayta yuklash).
+- **Nega:** Ikkisi ham real, foydalanuvchi tomonidan kuzatilgan nosozliklar edi.
+- **Qanday tekshirildi:**
+  1. `.env`ni qo'lda tekshirib nomuvofiqlik tasdiqlandi, tuzatildi, `config.FILL_CHANNEL_IDS`
+     qayta import orqali to'g'ri qiymat ko'rsatdi.
+  2. Soxta (abadiy `asyncio.sleep(3600)` qiladigan) `downloader.download` bilan
+     `fill._download_with_fallback` chaqirildi — `FILL_DOWNLOAD_TIMEOUT_SEC=1`
+     bilan tezda to'g'ri `DownloadError` ko'tarildi (osilib qolish aniqlandi).
+  `ast.parse` + `pm2 restart --update-env` — `online`, xato yo'q, `config.FILL_CHANNEL_IDS`
+  va `STORAGE_CHANNEL_ID` endi bir xil.
+- **Diqqat (keyingi safar):**
+  - Agar kelajakda `FILL_CHANNEL_IDS` qayta STORAGE_CHANNEL_ID'dan MUSTAQIL
+    (masalan bir nechta turli kanalga) sozlanishi kerak bo'lsa — `_persist_channel_id`dagi
+    avtomatik tenglashtirishni OLIB TASHLASH kerak bo'ladi (hozircha "bitta kanal
+    hammaga" degan oddiy holat uchun mo'ljallangan).
+  - `downloader.download()`ning o'zida HAMON timeout yo'q — `fill.py` buni
+    o'z darajasida (`asyncio.wait_for`) hal qiladi, lekin bu faqat FILL yo'lini
+    qamrab oladi. `bot.py`ning oddiy (`/random`, foydalanuvchi so'rovi) yuklash
+    yo'lida xuddi shunday abadiy osilib qolish ehtimoli HAMON bor — hozircha
+    so'ralmagan, lekin kelajakda shikoyat kelsa shu yerga qarang.
+  - `asyncio.wait_for` timeout bo'lganda, `run_in_executor` ichidagi haqiqiy
+    aria2c/ffmpeg jarayoni DARHOL o'ldirilmaydi (faqat asyncio darajasida
+    "e'tiborsiz qolinadi") — kamdan-kam holda orfan subprocess fon rejimida
+    davom etishi mumkin, o'zi tugaguncha. To'liq tuzatish uchun subprocess
+    PID'ini kuzatib, timeout'da aniq `kill()` qilish kerak bo'ladi (hozircha
+    qilinmadi, oddiy yechim bilan cheklandi).
+
 ## 2026-12-08 — fill.py postlagan videolar "qora ekran + 00:00" bo'lib ko'rinardi
 
 - **Nima:** Foydalanuvchi kanaldagi videolar qora ekran va 00:00 davomiylik
