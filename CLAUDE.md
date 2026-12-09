@@ -301,10 +301,13 @@ turgan edi (2026-07-27 tuzatildi).
 
 ## Navbat (queue)
 
-Bitta `asyncio.Queue` + `MAX_CONCURRENT_DOWNLOADS` ta worker task (`.env`, standart 2) —
-bir vaqtda shuncha yuklab olish parallel ketadi, qolgani navbatda kutadi. Redis yo'q,
-hammasi jarayon xotirasida — bot restart bo'lsa navbat tozalanadi (foydalanuvchi qayta
-havola yuborishi kerak bo'ladi).
+Bitta `asyncio.Queue` + `MAX_CONCURRENT_DOWNLOADS` ta worker task (`.env`, standart
+**1** — 2026-12-10'da 2'dan tushirildi, VPS CPU yuklamasini kamaytirish uchun,
+pastga qarang) — bir vaqtda shuncha yuklab olish parallel ketadi, qolgani navbatda
+kutadi. `fill.py` ham AYNAN shu sozlamadan o'qiydi (o'zining qattiq "2 worker"i
+emas) — ikkalasi bitta joydan boshqariladi. Redis yo'q, hammasi jarayon xotirasida —
+bot restart bo'lsa navbat tozalanadi (foydalanuvchi qayta havola yuborishi kerak
+bo'ladi).
 
 ## Anti-bot himoya (curl_cffi impersonatsiya)
 
@@ -350,10 +353,15 @@ faqat `pm2 logs`ga (`logger.exception`) yoziladi.
 - `LOCAL_API_URL` — `http://127.0.0.1:8081`, boshqa botlar (rasm-kes, rasm4k, anibla_bot)
   bilan umumiy `telegram-api-server` konteyneri.
 - `MAX_FILE_SIZE_MB` — standart 2000 (2GB, local API server chegarasi).
-- `MAX_CONCURRENT_DOWNLOADS` — standart 2 (serverni CPU/tarmoqda portlatib yubormaslik uchun).
+- `MAX_CONCURRENT_DOWNLOADS` — standart **1** (2026-12-10'da 2'dan tushirildi — ikki
+  parallel ffmpeg sifat-tekshiruvi CPU'ni 100%ga olib chiqqan edi). `fill.py` ham
+  shu BITTA sozlamadan o'qiydi — oshirsangiz ikkisiga ham ta'sir qiladi.
 - `FILL_CHANNEL_IDS` — "to'ldirish" (`adm:fill`) funksiyasi uchun maqsad kanal(lar), vergul
-  bilan ajratilgan (masalan `-1001111111111,-1002222222222`). **Hali bo'sh** — to'ldirishni
-  ishlatishdan oldin bu yerga kanal ID(lar)ini yozib, `pm2 restart media-video-dl --update-env`
+  bilan ajratilgan (masalan `-1001111111111,-1002222222222`). `bot.py`'dagi
+  `_persist_channel_id` orqali panelda kanal ulansa/uzilsa (`🔌 Kanal` ekrani)
+  bu ham AVTOMATIK shu BITTA kanalga tenglashtiriladi (2026-12-10'da tuzatildi —
+  avval mustaqil edi, kanal almashtirilganda "to'ldirish" eski kanalga qo'yishda
+  davom etib qolardi). Qo'lda alohida sozlash endi odatda shart emas.
   qilish kerak, aks holda "▶️ Boshlash" tugmasi "sozlanmagan" deb rad etadi.
 
 ## PM2
@@ -392,6 +400,16 @@ o'tganini `FILL_CHANNEL_IDS` kanallariga round-robin tarzda joylaydi.
   yiqilsa keyingi nomzodga o'tiladi. Yuklangan fayl `FILL_SIZE_FALLBACK_MB` (700MB)dan
   katta chiqsa — bir marta pastroq sifatga tushib qayta yuklanadi (eski katta fayl
   o'chiriladi), shundan keyin ham `MAX_FILE_SIZE_MB`dan oshsa rad etiladi.
+- **Worker soni:** qattiq "2" emas — `config.MAX_CONCURRENT_DOWNLOADS` (standart 1,
+  2026-12-10'da CPU 100%ga yetgani uchun 2'dan tushirildi) nechta bo'lsa, shuncha
+  worker ishlaydi; asosiy navbat bilan bitta sozlama orqali boshqariladi.
+- **Yuklash timeout:** `downloader.download()`ning o'zida timeout YO'Q (yt-dlp+aria2c
+  sinxron chaqiruv) — `fill.py` buni `FILL_DOWNLOAD_TIMEOUT_SEC` (600s) bilan
+  `asyncio.wait_for` orqali o'raydi (2026-12-10, "orqa fonda qolib ketish" shikoyati
+  bilan aniqlangan — avval bitta osilib qolgan yuklash butun ishni, hisobotsiz,
+  abadiy to'xtatib qo'yardi). Timeout bo'lsa ham orfan aria2c/ffmpeg subprocess
+  darhol o'ldirilmaydi (faqat asyncio darajasida e'tiborsiz qolinadi) — kamdan-kam
+  holda fon jarayoni o'zi tugaguncha davom etishi mumkin.
 - **Rad-foiz monitoring:** oxirgi `RAD_WINDOW_SIZE` (20) urinishdan `RAD_WINDOW_THRESHOLD`
   (14)+ si sifat/hajm bo'yicha rad etilsa (tizim xatosi EMAS) — to'ldirish to'xtaydi,
   adminga "rad foizi yuqori" xabari ketadi. Bu ketma-ket-xato hisoblagichidan ALOHIDA
