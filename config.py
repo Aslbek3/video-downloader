@@ -36,7 +36,9 @@ PORNHUB_PASSWORD = os.getenv("PORNHUB_PASSWORD", "")
 COOKIES_FILE = os.path.join(BASE_DIR, "cookies.txt")
 
 MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "2000"))
-MAX_CONCURRENT_DOWNLOADS = int(os.getenv("MAX_CONCURRENT_DOWNLOADS", "2"))
+# 2026-12-10 (foydalanuvchi so'rovi): 2 edi — VPS yuklamasini kamaytirish uchun
+# standart 1ga tushirildi (anibla_bot kabi, bir vaqtda faqat bitta video).
+MAX_CONCURRENT_DOWNLOADS = int(os.getenv("MAX_CONCURRENT_DOWNLOADS", "1"))
 
 # Adminga hajm tasdig'i so'rovlari va limitdan o'tish xabarlari shu ID'ga yuboriladi.
 # `.isdigit()` emas, `int()`/try-except ishlatiladi — kanal ID'lari manfiy bo'ladi

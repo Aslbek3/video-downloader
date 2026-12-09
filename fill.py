@@ -447,7 +447,11 @@ async def _run(bot: Bot, dry: bool = False) -> None:
     _rad_window.clear()
     cancelled = False
     try:
-        await asyncio.gather(_worker(bot, stop_event), _worker(bot, stop_event))
+        # 2026-12-10 (foydalanuvchi so'rovi): ilgari qattiq 2 ta worker edi — VPS
+        # yuklamasini kamaytirish uchun endi bot.py'dagi bitta sozlama
+        # (config.MAX_CONCURRENT_DOWNLOADS, standart 1) bilan boshqariladi.
+        workers = [_worker(bot, stop_event) for _ in range(config.MAX_CONCURRENT_DOWNLOADS)]
+        await asyncio.gather(*workers)
     except asyncio.CancelledError:
         # Bot qayta ishga tushirilsa/yangilansa (pm2 restart) joriy to'ldirish ham
         # shu bilan to'xtaydi — bu holatni oddiy "tugadi"dan ajratib ko'rsatamiz,
