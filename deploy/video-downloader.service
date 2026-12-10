@@ -1,0 +1,19 @@
+[Unit]
+Description=Video downloader Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=media
+Group=media
+WorkingDirectory=/srv/media/video-downloader
+ExecStart=/srv/media/video-downloader/venv/bin/python bot.py
+Environment=PYTHONUNBUFFERED=1 HOME=/srv/media
+Slice=videodl.slice
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

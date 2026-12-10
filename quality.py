@@ -19,7 +19,7 @@ MAX_DECODE_ERROR_LINES = 5
 # 2026-12-08: 2.0 edi — amalda ko'p videoning boshida qisqa sarlavha-kadri (2-5s
 # statik rasm) yoki oxirida tabiiy to'xtash bo'ladi, bular "buzilgan" emas.
 # MAX_FREEZE_SEC oshirildi + FREEZE_EDGE_GRACE_SEC bilan boshi/oxiri e'tiborga
-# olinmaydi (pastga, _check_freeze'ga qarang).
+# olinmaydi (pastga, _check_decode_and_freeze'ga qarang).
 MAX_FREEZE_SEC = 4.0
 FREEZE_EDGE_GRACE_SEC = 15.0
 MAX_BLUR_RATIO = 2.2
@@ -36,27 +36,31 @@ def _ffprobe_streams(path: str) -> dict:
     return json.loads(out.stdout or "{}")
 
 
-def _check_decode_errors(path: str) -> Optional[str]:
-    cmd = _NICE + ["ffmpeg", "-v", "error", "-i", path, "-f", "null", "-"]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=DECODE_TIMEOUT)
-    err_lines = [line for line in proc.stderr.splitlines() if line.strip()]
-    if len(err_lines) > MAX_DECODE_ERROR_LINES:
-        return "dekod xatolari"
-    return None
+def _check_decode_and_freeze(path: str, duration: float) -> Optional[str]:
+    """Dekod xatolari va freeze'ni BITTA ffmpeg o'tishida tekshiradi.
 
-
-def _check_freeze(path: str, duration: float) -> Optional[str]:
-    """Videoning O'RTASIDA (boshi/oxiridan FREEZE_EDGE_GRACE_SEC'dan uzoqroqda)
-    sodir bo'lgan, MAX_FREEZE_SEC'dan uzunroq freeze bo'lsa "qotib qolgan" deb
-    rad etadi. Boshi/oxiridagi freeze (sarlavha-kadri, tabiiy tugash) — chekka
-    deb hisoblanib, e'tiborga olinmaydi (deyarli har qanday videoda uchraydi,
-    buzilish belgisi emas)."""
+    2026-12-10: avval ikki alohida to'liq dekod edi (CPU ~2x). Endi bitta o'tish,
+    `-threads 1` / `-filter_threads 1` (ko'p threadli dekod sinxronizatsiya xarajati
+    bilan jami CPU'ni oshirar edi; o'lchov: 11.8s -> 4.5s CPU, tezlik ham yaxshilandi).
+    `-v level+info` har qatorga [error]/[info] darajasini yozadi, shu bilan xato
+    qatorlari freeze qatorlaridan ajratiladi."""
     cmd = _NICE + [
-        "ffmpeg", "-v", "info", "-i", path,
-        "-vf", "freezedetect=n=0.003:d=2", "-f", "null", "-",
+        "ffmpeg", "-nostats", "-v", "level+info", "-threads", "1", "-filter_threads", "1",
+        "-i", path, "-vf", "freezedetect=n=0.003:d=2", "-f", "null", "-",
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=DECODE_TIMEOUT)
     stderr = proc.stderr
+    err_lines = [
+        line for line in stderr.splitlines()
+        if "[error]" in line or "[fatal]" in line or "[panic]" in line
+    ]
+    if len(err_lines) > MAX_DECODE_ERROR_LINES:
+        return "dekod xatolari"
+
+    # --- freeze: Videoning O'RTASIDA (boshi/oxiridan FREEZE_EDGE_GRACE_SEC'dan uzoqroqda)
+    # sodir bo'lgan, MAX_FREEZE_SEC'dan uzunroq freeze bo'lsa "qotib qolgan" deb
+    # rad etadi. Boshi/oxiridagi freeze (sarlavha-kadri, tabiiy tugash) chekka
+    # deb hisoblanib, e'tiborga olinmaydi.
     if "freeze_start" not in stderr:
         return None
 
@@ -139,16 +143,9 @@ def check(path: str, expected_duration: Optional[float] = None) -> Tuple[bool, s
         return False, "davomiylik mos emas"
 
     try:
-        reason = _check_decode_errors(path)
+        reason = _check_decode_and_freeze(path, duration)
     except subprocess.TimeoutExpired:
         return False, "dekod timeout"
-    if reason:
-        return False, reason
-
-    try:
-        reason = _check_freeze(path, duration)
-    except subprocess.TimeoutExpired:
-        return False, "freeze-tekshiruv timeout"
     if reason:
         return False, reason
 

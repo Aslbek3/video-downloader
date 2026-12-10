@@ -652,3 +652,12 @@ pm2 restart media-video-dl
 ```
 
 @OXIRGI-ISH.md
+
+## 2026-12-10: pm2 -> systemd + CPU byudjeti
+
+- Bot endi pm2 da EMAS: `systemctl restart|status video-downloader`, loglar: `journalctl -u video-downloader -f`.
+  (`pm2 restart media-video-dl` ishlamaydi - pm2 ro'yxatidan o'chirilgan; ikkalasini ham yoqmang, bitta token ikki marta polling qilolmaydi.)
+- Unit fayllari nusxasi: `deploy/` (haqiqiysi /etc/systemd/system/). `videodl.slice`: CPUWeight=20, CPUQuota=150% -
+  botning barcha bola jarayonlari (ffmpeg, yt-dlp, aria2c) shu byudjetda; anibla va boshqa loyihalarga tegmaydi.
+- quality.py: dekod-xato va freeze tekshiruvi BITTA ffmpeg o'tishiga birlashtirildi (`-threads 1`, `-v level+info`);
+  o'lchov: bir video uchun CPU vaqti ~-50..70%, hukmlar eski kod bilan bir xil (yaxshi/qotgan/buzilgan test fayllarida tasdiqlangan).

@@ -1,0 +1,6 @@
+[Unit]
+Description=CPU byudjeti: video-downloader bot va uning ffmpeg/yt-dlp jarayonlari
+
+[Slice]
+CPUWeight=20
+CPUQuota=150%
